@@ -21,7 +21,8 @@ const uuid=()=>g.crypto.randomUUID?.()||Array.from(g.crypto.getRandomValues(new 
 const blank=()=>({version:1,rev:"",enabled:false,entries:[]});
 function normalizeRecord(data){
  if(data==null)return blank();
- if(data.version!==1||typeof data.rev!=="string"||!idShape.test(data.rev)||typeof data.enabled!=="boolean"||!Array.isArray(data.entries)||data.entries.length>maxEntries||
+ if(data.version!==1||typeof data.rev!=="string"||!idShape.test(data.rev)||typeof data.enabled!=="boolean"||!Array.isArray(data.entries)||data.entries.length>maxEntries*2|| // two devices' histories can merge past one device's limit
+
  data.entries.some(t=>!goodRow(t)||typeof t.id!=="string"||!idShape.test(t.id)||!/^\d{4}$/.test(t.year)||typeof t.description!=="string"||t.description.length>120||t.category.length>80||(t.importKey!=null&&(typeof t.importKey!=="string"||t.importKey.length>768)))||
  new Set(data.entries.map(t=>t.id)).size!==data.entries.length)throw Error("Spending history couldn’t be read. Your saved entries were not changed.");
  return data;

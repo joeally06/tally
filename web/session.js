@@ -1,5 +1,24 @@
 "use strict";
 (()=>{
+ // Someone else signed in on this browser: set the last person's budgets aside under their
+ // number and bring back this person's, before any other script reads them.
+ const data=/^(tally-phone-budget-v1|tally-cloud-link-v1|tally-what-if-budgets-v1|tally-spending-v1|tally-sync-v1|lewis-budget-welcome-v1|lewis-budget-view-v1|tally-main-quickstart-v1)(:|$)/;
+ const me=/(?:^|; )tally_user=(\d+)/.exec(document.cookie)?.[1];
+ if(me)try{
+  const was=localStorage.getItem("tally-owner-v1");
+  const move=(from,to)=>{
+   const value=localStorage.getItem(from);
+   localStorage.removeItem(from);
+   try{localStorage.setItem(to,value);}catch(e){localStorage.setItem(from,value);throw e;}
+  };
+  if(was&&was!==me){
+   for(const key of Object.keys(localStorage))if(data.test(key))move(key,"tally-aside:"+was+":"+key);
+   const mine="tally-aside:"+me+":";
+   for(const key of Object.keys(localStorage))if(key.startsWith(mine))move(key,key.slice(mine.length));
+  }
+  localStorage.setItem("tally-owner-v1",me);
+  addEventListener("storage",e=>{if(e.key==="tally-owner-v1"&&e.newValue!==me)location.reload();});
+ }catch{window.TallyWrongPerson=true;} // browser-budget.js then opens nothing
  // Put back the address someone was opening before they had to sign in. This runs
  // before the other scripts, which read the address when they load.
  try{

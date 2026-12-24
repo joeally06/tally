@@ -18,7 +18,7 @@ function connect({scope,el,money,active,feedback,render}){
   if(!active()){error.textContent="This budget can’t record spending here.";return;}
   try{
    record=S.saveRecord(adapter(),record.rev,change);dirty=false;
-   render();after?.();feedback("Saved on this device.");
+   render();after?.();feedback("Saved.");
   }catch(err){error.textContent=err.message||"Spending couldn’t be saved. No entries were changed.";}
  }
  function available(){
@@ -32,7 +32,7 @@ function connect({scope,el,money,active,feedback,render}){
   try{
    if(!active())throw Error("Spending isn’t available in this budget.");
    record=S.saveRecord(adapter(),record.rev,before=>({...before,enabled:toggle.checked}));
-   feedback(record.enabled?"Planned vs. Spent is shown on this device.":"Card hidden. Your logged spending was kept.");render();
+   feedback(record.enabled?"Planned vs. Spent is shown.":"Card hidden. Your logged spending was kept.");render();
   }catch(err){toggle.checked=prev;feedback(err.message);}
  });
  const btn=(label,action,cls)=>el("button",{type:"button",onclick:action,class:cls},label);
@@ -83,7 +83,7 @@ function connect({scope,el,money,active,feedback,render}){
    }
   }
   card.append(el("div",{class:"controls"},btn("+ Log purchase",()=>open("editor"),"primary"),btn("Spending history",()=>open("history")),btn("Import CSV",()=>open("import"))),
-   el("p",{class:"hint spending-footer"},"Scheduled bills, loan payments and transfers aren’t counted here. Entries stay on this device."));
+   el("p",{class:"hint spending-footer"},"Scheduled bills, loan payments and transfers aren’t counted here. Entries are saved to your account."));
   slot.replaceChildren(card);
  }
  function matchingCategory(t){

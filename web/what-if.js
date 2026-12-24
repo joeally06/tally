@@ -8,7 +8,7 @@ function newId(){return g.crypto.randomUUID?.()||Array.from(g.crypto.getRandomVa
 const blank=()=>({version:1,rev:"",entries:[]});
 function validate(record){
  if(record==null)return blank();
- if(record.version!==1||!validId(record.rev)||!Array.isArray(record.entries)||record.entries.length>limit||
+ if(record.version!==1||!validId(record.rev)||!Array.isArray(record.entries)||record.entries.length>100|| // merged devices can hold more than may be created
  record.entries.some(e=>!e||!validId(e.id)||!e.book?.appearance||!e.book?.years)||new Set(record.entries.map(e=>e.id)).size!==record.entries.length)
   throw Error("What-If budgets couldn’t be opened. The saved copy hasn’t been changed.");
  return record;

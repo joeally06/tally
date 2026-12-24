@@ -20,7 +20,7 @@
    item.append(name,note);
    const change=(path)=>async()=>{try{draw((await call(path,"DELETE")).users);$("status").textContent="Done.";}catch{fail();}};
    if(u.id&&u.sessions)item.append(button("Sign out their devices",change("/auth/users/"+u.id+"/sessions")));
-   if(u.id&&!u.admin)item.append(button("Remove",()=>{if(confirm("Remove "+u.email+"? They will be signed out."))change("/auth/users/"+u.id)();}));
+   if(u.id&&!u.admin)item.append(button("Remove",()=>{if(confirm("Remove "+u.email+"? They will be signed out. Their saved budgets are kept in case you add them again."))change("/auth/users/"+u.id)();}));
    return item;
   }));
  }

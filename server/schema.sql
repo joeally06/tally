@@ -88,3 +88,12 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   last_used BIGINT NOT NULL
 );
+
+-- What follows a person to their devices, locked with TALLY_DATA_KEY (server/account-data.mjs).
+CREATE TABLE IF NOT EXISTS account_data (
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  version BIGINT NOT NULL,
+  sealed TEXT NOT NULL,
+  PRIMARY KEY (user_id, name)
+);

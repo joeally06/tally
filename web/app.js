@@ -128,7 +128,7 @@ function readExisting(){
 function showMissingWhatIf(){
  $("#budget-menu").hidden=true;$("#choose-year").hidden=true;
  document.querySelector(".history-actions").hidden=true;document.querySelector("nav").hidden=true;
- root.innerHTML='<h1>What-If budget not found</h1><p class=intro>This copy may have been removed, or was created on another device.</p><button type=button id=what-if-return>Return to Personal Budget</button>';
+ root.innerHTML='<h1>What-If budget not found</h1><p class=intro>This copy may have been removed, or hasn’t reached this device yet.</p><button type=button id=what-if-return>Return to Personal Budget</button>';
  $("#what-if-return").addEventListener("click",()=>location.assign(W.url(location,null,"personal")));
 }
 function boot(snapshot,{firstAccount=false,unprotected=false}={}){
@@ -1419,7 +1419,7 @@ function overview(calc){
     form("override",budgetInputs(calc.fields,o,k)+actions("Save period"),k))+
    nested("bill","Move or skip a bill",billOverrideForm(p,calc))+"</details>";
  }).join(""));
- const backup=card('<details class="backup-options" data-keep-open="backup"'+(wideScreen.matches?"":" open")+'><summary>Backup &amp; privacy</summary>'+heading("Backup & privacy")+'<p class=hint>Entries are saved in this browser, not shared through this link. They don’t sync and can be lost if you clear browser data. Back up your budget to move it to another device. Exported files aren’t password-protected. Restoring a backup replaces only the matching budget years after you confirm.</p><div class=controls><button id=export>Export backup</button><label>Restore backup<input id=import type=file accept=".json,application/json"></label></div></details>',"backup-card");
+ const backup=card('<details class="backup-options" data-keep-open="backup"'+(wideScreen.matches?"":" open")+'><summary>Backup &amp; privacy</summary>'+heading("Backup & privacy")+'<p class=hint>Your budget is saved to your account and kept on this device for offline use. A backup file is a separate copy you control. Exported files aren’t password-protected. Restoring a backup replaces only the matching budget years after you confirm.</p><div class=controls><button id=export>Export backup</button><label>Restore backup<input id=import type=file accept=".json,application/json"></label></div></details>',"backup-card");
  if(!compactNav.matches)return title("Setup","Set your usual take-home pay, allocations and bill dates.")+frequencyControl+
   '<div class="workspace-grid overview-columns"><div>'+card(heading("Budget defaults",labelsButton)+form("base",startField+
   budgetInputs(calc.fields,state,"base")+actions("Save defaults")))+monthlyBills+"</div>"+overrides+"</div>"+backup;
@@ -2021,6 +2021,23 @@ cloudControl=!isScenario?window.TallyCloudUI?.connect({
  isEmpty:()=>window.TallyVault.hasSaved?.()===false,
  canChange:()=>!spending?.dirty()&&!quickDialog.open&&!startupWarning&&(window.TallyVault.isCurrent?.()??true)&&!hasDraftInputs()&&JSON.stringify(state)===yearHistory().current&&(!menu.open||viewOnlyCloud||!settingsWouldLoseChanges())
 }):null;
+window.TallyAccount?.start(hasUnfinishedWork);
+// Another device changed What-Ifs or spending.
+addEventListener("tally-account-data",()=>{
+ // Settings fields nobody has edited follow the new welcome name, so saving them does not undo it.
+ const nameBox=$("#settings-welcome-name"),onBox=$("#settings-welcome-enabled");
+ const keptName=profileName(nameBox.value)===(welcomeName??""),keptOn=onBox.checked===welcomeEnabled;
+ try{const p=JSON.parse(localStorage.getItem(profileKey));if(typeof p?.name==="string")welcomeName=profileName(p.name);if(typeof p?.enabled==="boolean")welcomeEnabled=p.enabled;}catch{}
+ if(keptName)nameBox.value=welcomeName??"";
+ if(keptOn)onBox.checked=welcomeEnabled;
+ if(hasUnfinishedWork())return;
+ if(isScenario){
+  const info=scenarioStore().read(),now=info.entries.find(e=>e.id===scenarioId);
+  const text=x=>JSON.stringify({...openCollection(x),active:0});
+  if(!now||text(now.book)!==text(book)){location.reload();return;}
+  scenarioRevision=info.rev;
+ }else render();
+});
 function saveAskLife(source,name,type,values){
  if(source!==state||startupWarning||viewOnlyCloud||householdBudget||isScenario||hasUnfinishedWork()||window.TallyVault.isCurrent?.()===false)
   throw Error("The saved budget changed or has unfinished edits. Reopen Ask Tally and review the scenario again.");
@@ -2030,7 +2047,7 @@ function saveAskLife(source,name,type,values){
  entry.book.years[book.active]=model.next;
  const registry=scenarioStore(),{rev}=registry.read();
  registry.write(entries=>{
-  if(entries.length>=W.limit)throw Error("You can keep up to "+W.limit+" What-If budgets on this device. Remove a copy you no longer need, then try again.");
+  if(entries.length>=W.limit)throw Error("You can keep up to "+W.limit+" What-If budgets. Remove a copy you no longer need, then try again.");
   return [...entries,entry];
  },rev);
  const url=new URL(W.url(location,entry.id,entry.scope));
@@ -2080,7 +2097,7 @@ function connectWhatIfPicker(){
    }
    if(!entries.length)list.textContent="No What-If budgets yet.";
    copy.disabled=entries.length>=W.limit||!copyAllowed();blank.disabled=entries.length>=W.limit;
-   if(entries.length>=W.limit)status.textContent="You can keep up to "+W.limit+" What-If budgets on this device.";
+   if(entries.length>=W.limit)status.textContent="You can keep up to "+W.limit+" What-If budgets.";
    else if(!copyAllowed())status.textContent="Copy is unavailable for this budget. You can still start a blank What-If.";
   }catch(err){status.textContent=err.message;copy.disabled=true;blank.disabled=true;}
  }

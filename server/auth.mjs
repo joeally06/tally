@@ -27,6 +27,8 @@ export function createAuth({db, google, admins, origin, now = Date.now}) {
   const cookie = (name, value, seconds) =>
     `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secure ? '; Secure' : ''}`;
   const run = (sql, ...values) => db.prepare(sql).bind(...values);
+  // Tells the page which person's data to show before it draws. It grants nothing.
+  const who = (id) => `tally_user=${id}; Path=/; SameSite=Lax; Max-Age=31536000${secure ? '; Secure' : ''}`;
   const isAdmin = (email) => admins.includes(email);
   const allowed = (user) => isAdmin(user.email) || user.invited;
 
@@ -44,7 +46,7 @@ export function createAuth({db, google, admins, origin, now = Date.now}) {
   // not for background sync, so an app left open still signs out.
   async function renew(user, res) {
     await run('UPDATE sessions SET last_used=? WHERE token_hash=?', now(), user.token_hash).run();
-    res.setHeader('Set-Cookie', cookie(sessionName, user.token, IDLE_MS / 1000));
+    res.setHeader('Set-Cookie', [cookie(sessionName, user.token, IDLE_MS / 1000), who(user.id)]);
   }
 
   const redirect = (res, to, cookies = []) => {
@@ -80,7 +82,7 @@ export function createAuth({db, google, admins, origin, now = Date.now}) {
     await run('DELETE FROM sessions WHERE last_used<=?', now() - IDLE_MS).run();
     const token = random();
     await run('INSERT INTO sessions(token_hash,user_id,last_used) VALUES(?,?,?)', hash(token), user.id, now()).run();
-    redirect(res, '/', [clear, cookie(sessionName, token, IDLE_MS / 1000)]);
+    redirect(res, '/', [clear, cookie(sessionName, token, IDLE_MS / 1000), who(user.id)]);
   }
 
   async function people() {
@@ -97,7 +99,7 @@ export function createAuth({db, google, admins, origin, now = Date.now}) {
   // Calls that need a session. `body` is the parsed JSON body, if any.
   async function account(req, res, path, user, body) {
     const {method} = req;
-    if (path === '/auth/me' && method === 'GET') return json(res, 200, {email: user.email, name: user.name, admin: user.admin});
+    if (path === '/auth/me' && method === 'GET') return json(res, 200, {id: user.id, email: user.email, name: user.name, admin: user.admin});
     if (path === '/auth/touch' && method === 'POST') { await renew(user, res); res.writeHead(204).end(); return; }
     if (path === '/auth/signout' && method === 'POST') {
       await run('DELETE FROM sessions WHERE token_hash=?', user.token_hash).run();
@@ -120,7 +122,12 @@ export function createAuth({db, google, admins, origin, now = Date.now}) {
     if (!target) return json(res, 404, {error: 'not_found'});
     if (sessions) await run('DELETE FROM sessions WHERE user_id=?', Number(id)).run();
     else if (isAdmin(target.email)) return json(res, 409, {error: 'admin_in_settings'});
-    else await run('DELETE FROM users WHERE id=?', Number(id)).run(); // sessions go with it
+    else {
+      // The row stays: it holds the only stored copy of the keys to their budgets. So does the
+      // Google id, so another account at the same address cannot be added into them.
+      await run('UPDATE users SET invited=FALSE WHERE id=?', Number(id)).run();
+      await run('DELETE FROM sessions WHERE user_id=?', Number(id)).run();
+    }
     return json(res, 200, {users: await people()});
   }
 

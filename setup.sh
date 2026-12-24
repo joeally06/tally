@@ -541,6 +541,16 @@ else
     print_success "Settings saved in .env"
 fi
 
+# Locks what is saved for each account. Made once, also for an older .env, and never changed.
+if [ -z "$(env_get TALLY_DATA_KEY)" ]; then
+    draft=$(mktemp .env.tmp-XXXXXX)
+    cat .env >"$draft"
+    env_set "$draft" TALLY_DATA_KEY "$(openssl rand -hex 32)"
+    mv "$draft" .env
+    print_success "Added TALLY_DATA_KEY to .env"
+    print_warning "Keep a copy of .env somewhere else. Without this key, saved accounts cannot be read."
+fi
+
 # ── 6. Cloudflare Tunnel ─────────────────────────────────────
 signed_in=false
 if [[ $PUBLIC_ORIGIN == https://* ]] && [ -z "$TUNNEL_TOKEN" ]; then

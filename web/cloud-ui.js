@@ -9,6 +9,8 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
  const scope=shared?"shared-personal":household?"household":"personal",kind=household?"household":"personal", native=window.TallyVault.cloud;
  const budgetName=shared?"Shared Personal Budget":household?"Household Budget":"Personal Budget";
  const key="tally-cloud-link-v1:"+scope;
+ // Signed in on this server: the connection follows the person's account, with no codes.
+ const account=!native&&window.TallyAccount?.active()?window.TallyAccount:null, accountName="link:"+scope;
  let request, link=null, initialized=false, lookupFailed=false, busy=false, queued=false, timer, review=null, histories=[], storageVersion=null;
  const setStatus=msg=>{$("cloud-status").textContent=msg;if(!$("sharing-pane").hidden)$("sharing-status").textContent=msg;};
  const managed=l=>l?.c.role==="collaborator", member=l=>managed(l)||l?.c.role==="member";
@@ -37,6 +39,7 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
   return value;
  }
  async function verifyLink(){
+  stillMine();
   const current=native?await native.load():JSON.parse(localStorage.getItem(key)||"null");
   if(JSON.stringify(current??null)!==storageVersion)throw Error("Cloud settings changed in another window. Reopen Tally before syncing.");
  }
@@ -48,7 +51,9 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
   link=value;storageVersion=JSON.stringify(value);
  }
  const q=(suffix="",opts={},l=link)=>request(path(l)+suffix,{credential:l.c,...opts});
- function guard(){if(!canChange())throw Error("Save or discard unfinished budget edits, then try again.");}
+ // Someone else may have signed in while something was loading.
+ function stillMine(){if(account&&!account.active())throw Error("Someone else signed in here. Reopen Tally before syncing.");}
+ function guard(){stillMine();if(!canChange())throw Error("Save or discard unfinished budget edits, then try again.");}
  function setReview(value){
   review=value;
   $("cloud-review").hidden=!value;
@@ -145,6 +150,13 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
   $("cloud-shared-personal").hidden=shared||!request;
   $("cloud-household-banner").hidden=!household&&!shared;
   $("cloud-back-personal").hidden=!household&&!shared;
+  if(!account)return;
+  for(const id of ["cloud-start","cloud-pair","cloud-delete","cloud-device-controls","sharing-open-sync"])$(id).hidden=true;
+  $("cloud-disconnect").hidden=!member(link);
+  $("cloud-disconnect").textContent="Leave shared budget";
+  $("sharing-join-wrap").hidden=!(household||shared)||!request;
+  $("cloud-status-type").textContent=budgetName+(shared?" · Separate invited copy":" · Saved to your account");
+  if(!link&&!shared)$("sharing-explainer").textContent="Save something in this budget first, then you can invite people.";
  }
  function reroute(destination){
   guard();
@@ -180,6 +192,7 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
  async function writeSnapshot(l,snapshot,expected){
   if(isViewer())throw Error("View-only access. Nothing was uploaded.");
   const envelope=await core.seal(snapshot,l.c,expected+1);
+  stillMine();
   let result;
   try{result=await q("",{method:"PUT",data:{expected,envelope}},l);}
   catch(e){
@@ -234,15 +247,55 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
   await remember(l,rev,hash);
   setStatus("Merged changes · Backup #"+rev);
  }
+ const connection=(c,pendingJoin)=>({c,revision:0,baseHash:null,pendingJoin,account:true});
+ const tell=async(version,c)=>{await account.put(accountName,version,{c});const {publish,previous,...kept}=link;await save({...kept,account:true});};
+ // Keeps this device's connection the same as the one saved with the account.
+ async function reconcile(){
+  // An accepted invite stays on this device until its review is done.
+  if(link?.pendingClaim||link?.publish&&link.pendingJoin)return;
+  if(link?.deviceUpgrade)await finishUpgrade();
+  const {version,data}=await account.get(accountName), theirs=data?.c, mine=link?.c;
+  if(theirs&&theirs.kind!==kind)throw Error("Your account holds a connection this budget can’t use.");
+  // An invite accepted here replaces what the account had.
+  if(link?.publish){await tell(version,mine);return;}
+  if(!theirs){
+   if(mine){
+    // Removed from the account on another device.
+    if(link.account&&version){await save(null);setReview(null);}
+    else await tell(version,mine);
+    return;
+   }
+   // A device with nothing saved never becomes the first copy.
+   if(shared||isEmpty())return;
+   const c=core.create(kind);
+   // Saved to the account first, so two devices cannot start two budgets.
+   await account.put(accountName,version,{c});
+   await save(connection(c,false));
+   return;
+  }
+  if(!mine||mine.id!==theirs.id){setReview(null);await save(connection(theirs,true));return;}
+  if(core.code(theirs)===core.code(mine)){if(!link.account)await save({...link,account:true});return;}
+  if(mine.role==="owner"&&theirs.role!=="owner")await tell(version,mine);
+  else await save({...link,c:theirs,account:true});
+ }
  async function check(){
-  if(!link)return;
-  if(link.pendingClaim)await finishClaim();
+  if(!link&&!account)return;
+  if(link?.pendingClaim)await finishClaim();
   if(review&&!document.getElementById("budget-settings")?.open){setReview(null);}
   if(review)return;
+  if(account){await reconcile();if(!link)return;}
   if(link.deviceUpgrade)await finishUpgrade();
   let l=link;
   let latest;
-  try{latest=await remote(l);}
+  try{
+   try{latest=await remote(l);}
+   catch(e){
+    // The account names this budget, but the server has not made it yet.
+    if(e.status!==404||!account||l.c.role!=="owner"||l.c.deviceId||l.revision)throw e;
+    await request("/spaces",{method:"POST",data:{id:l.c.id,owner:l.c.token,kind}});
+    latest=await remote(l);
+   }
+  }
   catch(e){
    if(e.status===404&&member(l)){
     if(!l.accessLost)await save({...l,permission:"viewer",accessLost:true,blockedEdits:true});
@@ -253,6 +306,8 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
    throw e;
   }
   const snapshot=read(),expected=JSON.stringify(snapshot),hash=await core.digest(snapshot);
+  const fresh=!!account&&!!l.pendingJoin&&isEmpty();
+  if(fresh&&!latest.revision){setStatus("Waiting for the first copy from your other device.");return;}
   if(member(l)&&(latest.permission!==l.permission||l.accessLost)){
    const permission=latest.permission||"editor";
    const blockedEdits=!!l.blockedEdits||(permission==="viewer"&&!l.pendingJoin&&hash!==l.baseHash&&hash!==latest.hash);
@@ -273,7 +328,7 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
    setStatus((isViewer()?"View only · ":"")+"Synced · Backup #"+latest.revision);
    return;
   }
-  const action=core.decision({revision:latest.revision,remoteHash:latest.hash,localHash:hash,baseHash:l.baseHash,pendingJoin:l.pendingJoin});
+  const action=fresh?"pull":core.decision({revision:latest.revision,remoteHash:latest.hash,localHash:hash,baseHash:l.baseHash,pendingJoin:l.pendingJoin});
   if(!canChange()){
    setStatus("Budget edits are in progress. Save them before syncing.");return;
   }
@@ -294,7 +349,7 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
    return;
   }
   if(action==="push"){
-   if(l.pendingJoin&&latest.revision===0)throw Error("That budget hasn’t made its first cloud backup yet.");
+   if(!account&&l.pendingJoin&&latest.revision===0)throw Error("That budget hasn’t made its first cloud backup yet.");
    await push(l,snapshot,latest.revision,hash);return;
   }
   if(action==="pull")await replace(latest.book,JSON.stringify(snapshot));
@@ -304,7 +359,7 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
  }
  function schedule(ms=800){
   clearTimeout(timer);
-  if(!link||!request)return;
+  if(!link&&!account||!request)return;
   timer=setTimeout(()=>{if(busy){queued=true;return;}repeat(check);},ms);
  }
  async function begin(){
@@ -322,7 +377,7 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
   await check();
  }
  async function linkedCheck(){
-  if(!link)return;
+  if(!link){await check();return;}
   if(link.c.role==="owner"&&!link.c.deviceId&&!link.deviceUpgrade&&!link.pendingJoin&&!link.revision&&!link.baseHash){
    try{await q();}catch(e){if(e.status!==404)throw e;await request("/spaces",{method:"POST",data:{id:link.c.id,owner:link.c.token,kind}});}
   }
@@ -330,11 +385,15 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
   await check();
  }
  async function join(value){
-  guard();if(link)throw Error("Disconnect this cloud budget first.");
-  const c=core.parse(value);if(c.kind!==kind||shared&&c.role!=="invite"||!shared&&kind==="personal"&&["invite","collaborator"].includes(c.role))throw Error(c.kind==="personal"&&c.role==="invite"?"Use Sharing → Open shared Personal Budget to accept a Personal invite.":"Open the matching budget before using this code.");
+  guard();
+  const c=core.parse(value);
+  if(account&&!link&&(await account.get(accountName)).data)await reconcile();
+  const replacing=!!account&&!!link&&c.role==="invite"&&link.c.id!==c.id;
+  if(link&&!replacing)throw Error(account?"This budget is already connected.":"Disconnect this cloud budget first.");if(c.kind!==kind||shared&&c.role!=="invite"||!shared&&kind==="personal"&&["invite","collaborator"].includes(c.role))throw Error(c.kind==="personal"&&c.role==="invite"?"Use Sharing → Open shared Personal Budget to accept a Personal invite.":"Open the matching budget before using this code.");
   if(c.role==="invite"){
    // Save retry state before claiming; a lost response cannot consume the link twice.
-   await save({c:{...c,role:"collaborator",token:core.random(32)},revision:0,baseHash:null,pendingJoin:true,pendingClaim:c.token});
+   if(replacing&&!confirm("Use the shared "+budgetName+" instead of your current one? You’ll review before anything on this device changes."))return;
+   await save({c:{...c,role:"collaborator",token:core.random(32)},revision:0,baseHash:null,pendingJoin:true,pendingClaim:c.token,...(replacing?{previous:link}:{})});
    await check();return;
   }
   const newLink={c,revision:0,baseHash:null,pendingJoin:true};
@@ -496,12 +555,12 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
   try{result=await q("/members/claim",{method:"POST",credential:{token:l.pendingClaim},
    data:{id:l.c.memberId,token:l.c.token,...(shared?{kind:"personal"}:{})}},l);}
   catch(e){
-   if(e.status===404){await save(null);throw Error("That invite has expired, was used, or was canceled. Ask the owner for a new link.");}
+   if(e.status===404){await save(l.previous||null);throw Error("That invite has expired, was used, or was canceled. Ask the owner for a new link.");}
    throw e;
   }
   if(!["viewer","editor"].includes(result.permission))throw Error("Couldn’t verify sharing permissions.");
   const {pendingClaim,...updated}=l;
-  await save({...updated,permission:result.permission});
+  await save({...updated,permission:result.permission,...(account?{publish:true}:{})});
  }
  async function members(){
   if(!owner()||shared)return;
@@ -608,7 +667,7 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
   await q("",{method:"DELETE"});
   await save(null);setReview(null);clearCode();clearInvite();$("cloud-history-list").hidden=true;setStatus("Cloud copy deleted. This device’s budget is still here.");
  });
- click("cloud-disconnect",async()=>{if(confirm("Stop using this cloud budget on this device? Saved local data and cloud backups will remain. A collaborator will need a new invite to reconnect.")){await save(null);setReview(null);clearCode();clearInvite();$("cloud-history-list").hidden=true;setStatus("Cloud disconnected on this device.");}});
+ click("cloud-disconnect",async()=>{if(confirm(account?"Leave this shared budget on all your devices? The copy you have stays. You would need a new invite to reconnect.":"Stop using this cloud budget on this device? Saved local data and cloud backups will remain. A collaborator will need a new invite to reconnect.")){const unopened=link.publish&&link.pendingJoin,before=unopened?link.previous||null:null;if(account&&!unopened)await account.put(accountName,(await account.get(accountName)).version,null);await save(before);setReview(null);clearCode();clearInvite();$("cloud-history-list").hidden=true;setStatus("Cloud disconnected on this device.");}});
  $("cloud-join").addEventListener("submit",e=>{e.preventDefault();const el=$("cloud-join-code");const code=el.value;el.value="";repeat(()=>join(code));});
  for(const [id,dest] of [["cloud-switch","household"],["cloud-back-personal","personal"],["cloud-shared-personal","shared-personal"]])$(id).addEventListener("click",()=>{try{reroute(dest);}catch(e){if(id==="cloud-back-personal")alert(e.message);else setStatus(e.message);}});
  $("budget-settings")?.addEventListener("close",()=>{clearCode();clearInvite();$("cloud-join-code").value="";$("sharing-join-code").value="";});
@@ -619,7 +678,7 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
    if(incomingInvite||openSharingOnArrival){
     const i=incomingInvite;incomingInvite="";
     openSettings("sharing-pane");
-    if(i&&link&&!link.pendingClaim)setStatus("This space already has a connected budget. Disconnect that copy in Sync & Backups before accepting a different invite.");
+    if(i&&link&&!link.pendingClaim&&!account)setStatus("This space already has a connected budget. Disconnect that copy in Sync & Backups before accepting a different invite.");
     else if(i){$("sharing-join-code").value=i;$("sharing-join-code").focus();}
     else if(owner())repeat(members);
    }

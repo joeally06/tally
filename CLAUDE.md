@@ -18,7 +18,7 @@ The tests do not run the browser code. After changing `web/`, check the changed 
 - Key directories:
   - `web/`: the browser app. `model.js` and `years.js` do the budget arithmetic
   - `backend/worker.mjs`: the API (encrypted sync, sharing, reminders, Ask Tally), written for Cloudflare Workers
-  - `server/`: `server.mjs` (serves `web/`, runs the worker), `auth.mjs` and `google.mjs` (sign-in), `db.mjs` (stands in for Cloudflare's database), `ollama.mjs`, `schema.sql`
+  - `server/`: `server.mjs` (serves `web/`, runs the worker), `auth.mjs` and `google.mjs` (sign-in), `account-data.mjs` (what follows a person's account, locked with `TALLY_DATA_KEY`), `db.mjs` (stands in for Cloudflare's database), `ollama.mjs`, `schema.sql`
   - `docker/`: database setup and backup scripts
   - `setup.sh`: Ubuntu installer. Check with `bash -n` and ShellCheck (`koalaman/shellcheck` image); try it only in a throwaway container
   - `test/`; `docs/PLAN.md` (what is done and what comes next)
@@ -36,7 +36,7 @@ The tests do not run the browser code. After changing `web/`, check the changed 
 - **Offline shell:** the server reads `web/` once at startup and builds `/phone-release.json` from those bytes, so restart after editing. Keep `web/` flat (no subfolders) with lowercase file names.
 - **Schema:** `server/schema.sql` was reconstructed from the worker's queries. It only creates what is missing, so changing an existing table also needs a written upgrade step for existing databases.
 - **Origins:** the worker only accepts `PUBLIC_ORIGIN` and the Windows app's loopback address. Any new API path must be added to `API` in `server/server.mjs`, and any new page to `PAGES`.
-- **Privacy:** budgets are encrypted in the browser before sync. Do not log request bodies, tokens or error messages that may contain them.
+- **Privacy:** budgets are encrypted in the browser before sync; the server keeps each account's keys, locked with `TALLY_DATA_KEY`. Do not log request bodies, tokens or error messages that may contain them.
 - **Env vars:** document any new one in `README.md`.
 - **Tests:** new server behaviour gets a test in `test/selfhost.test.mjs`.
 - **Docs:** keep `README.md` and `docs/PLAN.md` in step with behaviour.

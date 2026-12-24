@@ -15,7 +15,7 @@
  <div id="what-if-picker-body" class="what-if-body">
   <h3>Live budgets</h3><div id="what-if-live" class="what-if-list"></div>
   <h3>What-If budgets</h3><div id="what-if-list" class="what-if-list"></div>
-  <p class="hint">What-If budgets stay on this device. They don’t sync, send reminders, or get shared.</p>
+  <p class="hint">What-If budgets are saved to your account. They don’t send reminders or get shared.</p>
   <div class="controls"><button type="button" class="primary" data-what-if="copy">Duplicate current budget</button><button type="button" data-what-if="blank">Start from scratch</button></div>
   <form id="what-if-create" hidden><label>What-If budget name<input name="name" type="text" maxlength="48" required></label><p class="hint" id="what-if-create-hint"></p><div class="controls"><button type="submit" class="primary">Create What-If</button><button type="button" data-what-if="cancel">Cancel</button></div></form>
   <p id="what-if-status" role="status"></p>
@@ -67,7 +67,7 @@
  <div class="row"><strong>Dashboard cards</strong><button type="button" id="reset-cards">Reset cards</button></div>
  <p class="hint">Show or hide cards and change their order. Date range and Net always stay visible.</p>
  <div id="dashboard-card-settings"></div>
- <div class="setting-row" id="spending-setting" hidden><label class="spending-toggle-label"><input type="checkbox" id="spending-toggle"> Show Planned vs. Spent</label><p class="hint">Saved immediately on this device. Logged spending isn’t synced or included in budget backups. Hiding the card keeps your entries.</p></div>
+ <div class="setting-row" id="spending-setting" hidden><label class="spending-toggle-label"><input type="checkbox" id="spending-toggle"> Show Planned vs. Spent</label><p class="hint">Saved to your account. Logged spending isn’t included in budget backups. Hiding the card keeps your entries.</p></div>
 </details>
 <details class="display-settings" id="main-tab-preferences"><summary>Main tabs</summary>
  <p class="hint">Reorder tabs to choose what’s most accessible. When you set a custom order, the first three visible tabs stay on the iPhone bar and the rest go into More. Unchecking a tab hides it without deleting anything.</p>
@@ -123,9 +123,9 @@
 <label class="settings-restore">Restore a backup<input id="menu-import" type="file" accept=".json,application/json"></label>
 <p class="hint">You’ll confirm before any saved year is replaced.</p></div>
 <div id="tally-cloud" class="tally-cloud" hidden>
- <h3>Cloud backup &amp; sync</h3>
+ <h3>Sync &amp; history</h3>
  <p id="cloud-status-type" class="hint"></p>
- <p class="hint">Nothing is uploaded until you opt in. Keep your pairing code somewhere private. Tally cannot recover it for you.</p>
+ <p class="hint">Your budgets are saved to your Google account on this Tally server and follow you to any device you sign in on. Each device keeps a copy for offline use.</p>
  <p id="cloud-status" role="status"></p>
  <div id="cloud-start">
   <div class="backup-actions"><button class="primary" type="button" id="cloud-enable">Turn on encrypted sync</button></div>
@@ -219,7 +219,7 @@
 </dialog>
 <dialog id="clear-year-dialog" aria-labelledby="clear-year-heading" aria-describedby="clear-year-warning">
  <h2 id="clear-year-heading">Clear this budget year?</h2>
- <p class="hint">Logged spending stays on this device. Clearing the plan does not delete spending history.</p><p id="clear-year-warning" class="hint">This removes income, bills, loans, extras, goals, overrides, and custom labels and pay schedules for this year. Other years, this year’s start date, and app settings stay as they are. You can’t undo this without a backup.</p>
+ <p class="hint">Logged spending is kept separately. Clearing the plan does not delete spending history.</p><p id="clear-year-warning" class="hint">This removes income, bills, loans, extras, goals, overrides, and custom labels and pay schedules for this year. Other years, this year’s start date, and app settings stay as they are. You can’t undo this without a backup.</p>
  <button id="clear-year-backup" type="button">Export this year first</button>
  <p class="hint">An exported backup is not password-protected.</p>
  <form id="clear-year-form" autocomplete="off">
@@ -264,4 +264,4 @@
     <p id="welcome-status" role="status"></p>
   </div>
 </dialog>
-<p id="notice" role="status" hidden></p><script src="session.js?v=1"></script><script src="model.js?v=life-1"></script><script src="years.js?v=guided-1"></script><script src="browser-budget.js?v=3"></script><script src="tutorial.js?v=phone6"></script><script src="alert-plan.js?v=6"></script><script src="alert-preview.js?v=3"></script><script src="alerts.js?v=10"></script><script src="cloud-core.js?v=5"></script><script src="cloud-merge.js?v=1"></script><script src="cloud-ui.js?v=6"></script><script src="shell-start.js?v=1"></script><script src="ask-scenarios.js?v=1"></script><script src="ask-followup.js?v=1"></script><script src="ask-review.js?v=1"></script><script src="ask-life.js?v=2"></script><script src="ask-tally.js?v=life-3"></script><script src="quickstart-shell.js?v=1"></script><script src="quickstart.js?v=1"></script><script src="quickstart-practice.js?v=1"></script><script src="cash-home.js?v=1"></script><script src="what-if.js?v=life-1"></script><!-- phone-update-only --><script src="phone-release-notes.js?v=1"></script><!-- /phone-update-only --><script src="spending-core.js?v=1"></script><script src="spending-ui.js?v=1"></script><script src="app.js?v=guided-1"></script></body></html>
+<p id="notice" role="status" hidden></p><script src="session.js?v=2"></script><script src="account-sync.js?v=1"></script><script src="model.js?v=life-1"></script><script src="years.js?v=guided-1"></script><script src="browser-budget.js?v=4"></script><script src="tutorial.js?v=phone7"></script><script src="alert-plan.js?v=6"></script><script src="alert-preview.js?v=3"></script><script src="alerts.js?v=10"></script><script src="cloud-core.js?v=5"></script><script src="cloud-merge.js?v=1"></script><script src="cloud-ui.js?v=7"></script><script src="shell-start.js?v=1"></script><script src="ask-scenarios.js?v=1"></script><script src="ask-followup.js?v=1"></script><script src="ask-review.js?v=1"></script><script src="ask-life.js?v=2"></script><script src="ask-tally.js?v=life-3"></script><script src="quickstart-shell.js?v=1"></script><script src="quickstart.js?v=1"></script><script src="quickstart-practice.js?v=1"></script><script src="cash-home.js?v=1"></script><script src="what-if.js?v=life-2"></script><!-- phone-update-only --><script src="phone-release-notes.js?v=1"></script><!-- /phone-update-only --><script src="spending-core.js?v=2"></script><script src="spending-ui.js?v=2"></script><script src="app.js?v=guided-2"></script></body></html>

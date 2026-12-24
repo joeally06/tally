@@ -7,6 +7,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import worker from '../backend/worker.mjs';
 import {openDatabase} from './db.mjs';
 import {createAuth, parseAdminEmails} from './auth.mjs';
+import {createAccountData, MAX_DATA_BODY} from './account-data.mjs';
 import {createGoogle} from './google.mjs';
 import {createOllama} from './ollama.mjs';
 
@@ -66,18 +67,18 @@ function limiter(perMinute) {
   };
 }
 
-async function readBody(req) {
+async function readBody(req, limit) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) return null;
+    if (size > limit) return null;
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
 }
 
-export async function createApp({origin, databaseUrl, google, admins, ollama = null, trustProxy = false, now}) {
+export async function createApp({origin, databaseUrl, google, admins, dataKey, ollama = null, trustProxy = false, now}) {
   const url = new URL(origin);
   if (url.origin !== origin) throw new Error('PUBLIC_ORIGIN must look like https://tally.example.com (no path or trailing slash)');
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -86,6 +87,9 @@ export async function createApp({origin, databaseUrl, google, admins, ollama = n
   if (!admins?.length) throw new Error('Set ADMIN_EMAILS to at least one Google address');
   if (!databaseUrl) throw new Error('Set DATABASE_URL');
   const db = await openDatabase(databaseUrl);
+  let accountData;
+  try { accountData = await createAccountData({db, secret: dataKey}); }
+  catch (error) { await db.close(); throw error; }
   const auth = createAuth({db, google: createGoogle(google), admins, origin, now});
   const env = {
     DB: db, BUDGET_DB: db, TALLY_ORIGIN: origin,
@@ -144,13 +148,17 @@ export async function createApp({origin, databaseUrl, google, admins, ollama = n
 
     let body;
     if (!read) {
-      body = await readBody(req);
+      body = await readBody(req, path.startsWith('/auth/store/') ? MAX_DATA_BODY : MAX_BODY);
       if (body === null) return void res.writeHead(413, {Connection: 'close'}).end();
       if (body.length === 0) body = undefined;
     }
     if (authCall) {
       let data;
       try { data = body ? JSON.parse(body.toString('utf8')) : undefined; } catch { return refuse(res, 400, 'invalid_json'); }
+      if (path.startsWith('/auth/store/')) {
+        const [status, result] = await accountData.handle(req.method, path, user.id, data);
+        return void res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}).end(JSON.stringify(result));
+      }
       return auth.account(req, res, path, user, data);
     }
     const headers = new Headers();
@@ -189,6 +197,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     databaseUrl: env.DATABASE_URL,
     google: {clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET},
     admins: parseAdminEmails(env.ADMIN_EMAILS),
+    dataKey: env.TALLY_DATA_KEY,
     ollama: env.OLLAMA_URL ? {url: env.OLLAMA_URL, model: env.OLLAMA_MODEL || undefined} : null,
     trustProxy: env.TRUST_PROXY === 'true',
   });

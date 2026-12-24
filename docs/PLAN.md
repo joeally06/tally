@@ -8,6 +8,8 @@
   needs a session, apart from the sign-in page and its files.
 - Ask Tally's AI answers come from an Ollama server.
 - Daily database dumps with a tested restore.
+- Budgets, What-Ifs, spending history and the welcome name follow the Google
+  account (`server/account-data.mjs`, `web/account-sync.js`), with offline copies.
 - `setup.sh` installs, starts and checks all of it on Ubuntu, and can create the
   Cloudflare tunnel.
 - Rate limits are in memory, with chosen numbers. The originals are unknown.
@@ -23,8 +25,9 @@
 
 ## 3. Real data
 - Copy backups off the machine.
-- Move budgets from the old address. What-If and spending history need the
-  separate transfer feature.
+- Move budgets from the old address with a backup file. What-If and spending
+  history at the old address need the separate transfer feature.
+- Keep a copy of `.env` (it holds `TALLY_DATA_KEY`) away from the backups.
 
 ## 4. Later
 - Windows app: new address, sign-in support and its own update signing key.

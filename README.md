@@ -4,7 +4,7 @@ The Tally 1.4 web app and its backend on your own machine: PostgreSQL, Google
 sign-in for the people you choose, and optional AI from your own Ollama server.
 
 Outside your machine: Google (sign-in), Cloudflare if you use the tunnel (it
-carries the traffic and can read it, though synced budgets are encrypted), and
+carries the traffic and can read it, including the keys to synced budgets), and
 Apple (iPhone notifications).
 
 ## Install on Ubuntu
@@ -29,7 +29,8 @@ It asks how you will open Tally. Google refuses addresses such as
 - **Your domain:** the script can
   [create the Cloudflare tunnel](#put-it-online-with-cloudflare-tunnel) for you.
 
-To update, run `git pull && bash setup.sh` and keep your settings. The script
+To update, run `git pull && bash setup.sh` and keep your settings; it adds any
+new setting it needs, such as `TALLY_DATA_KEY`. The script
 does not add you to the `docker` group, so use `sudo docker compose ...` for the
 commands on this page.
 
@@ -42,8 +43,9 @@ You need Docker.
    **Web application** with these authorized redirect URIs (use your domain):
    - `http://localhost:8787/auth/google/callback`
    - `https://your.domain/auth/google/callback`
-2. Copy `.env.example` to `.env`. Set the two database passwords, the Google
-   client ID and secret, and `ADMIN_EMAILS` (your Google address).
+2. Copy `.env.example` to `.env`. Set the two database passwords,
+   `TALLY_DATA_KEY`, the Google client ID and secret, and `ADMIN_EMAILS` (your
+   Google address).
 3. Run `docker compose up -d --build` and open <http://localhost:8787>.
 
 Tally asks Google only for name and email address, so family members do not need
@@ -53,6 +55,7 @@ on the same sign-in screen.
 | Setting | Default | Meaning |
 |---|---|---|
 | `POSTGRES_PASSWORD`, `TALLY_DB_PASSWORD` | required | Database passwords, letters and digits only. Set before the first start |
+| `TALLY_DATA_KEY` | required | 64 hex characters (`openssl rand -hex 32`). Locks what is saved for each account. Never change it |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | required | Your Google OAuth client |
 | `ADMIN_EMAILS` | required | Comma-separated Google addresses that manage people |
 | `PUBLIC_ORIGIN` | `http://localhost:8787` | The exact address people use. Must be https unless it is localhost |
@@ -63,21 +66,45 @@ on the same sign-in screen.
 | `TALLY_PORT` | `8787` | Docker only: the port on this machine |
 | `DATABASE_URL`, `PORT`, `HOST` | | Only when running without Docker (`npm ci`, then `npm start`) |
 
+## Your data on every device
+
+Sign in with the same Google account and your budgets, What-If budgets, spending
+history and welcome name are there. The database holds the main copy; each device
+keeps one for offline use and syncs when it is back online.
+
+- **First device after an update:** open the one with your real budget first. It
+  becomes the account's copy. A device that already holds something different
+  shows both and asks which to keep.
+- **Conflicts:** changes to different items are combined. A What-If changed on two
+  devices is kept twice. A purchase changed on two devices keeps the version that
+  synced last.
+- **Household budgets** are shared by invite, as before. Each person accepts once.
+- **Shared computer:** signing in as someone else sets the previous person's data
+  aside in that browser until they sign in again. Someone with access to the
+  computer can still read it from the browser's storage.
+- **Per device:** reminder notifications, the last screen viewed and Ask Tally's
+  daily count.
+- **Who can read it:** budgets are encrypted in the browser, and the server keeps
+  the keys, locked with `TALLY_DATA_KEY`. Whoever runs the server could read any
+  account's data.
+
 ## People and sign-in
 
 - Only addresses in `ADMIN_EMAILS`, or added on the admin page, can sign in.
   Open **Settings > Sync & Backups > Account and sign-out**.
 - Removing someone or signing out their devices takes effect at once. It does not
-  delete their encrypted backups or cancel reminders already set on their phone,
-  and budgets saved on their device stay there.
+  delete what is saved for them (adding them again brings it back) or cancel
+  reminders already set on their phone, and budgets saved on their device stay
+  there.
 - A sign-in ends after 30 minutes without use. Background sync does not count as
   use. Budgets on the device keep working; sync resumes after signing in again.
-- Tally remembers which Google account first used an address. If someone's account
-  was recreated with the same address, remove and add them again. For an admin,
-  run `docker compose exec backup psql -h db -U tally -d tally -c "update users set google_sub=null where email='you@gmail.com'"`.
+- Tally remembers which Google account first used an address, also after removal.
+  If someone's account was recreated with the same address, and it should get
+  what was saved for the old one, run (with their address)
+  `docker compose exec backup psql -h db -U tally -d tally -c "update users set google_sub=null where email='you@gmail.com'"`.
 - Adding someone lets them use this server. To share a household budget, also
   send them a household invite from inside Tally.
-- The whole server holds at most 20 synced budgets, 6 new ones a day.
+- The whole server holds at most 200 synced budgets, 50 new ones a day.
 
 ## Put it online with Cloudflare Tunnel
 
@@ -106,7 +133,7 @@ Then check, ideally on the iPhone first:
 - A Google account that is not listed is refused.
 - Add to Home Screen, sign in from there, close and reopen, then open it in
   airplane mode.
-- Encrypted sync turns on and a second browser can pair.
+- A budget saved on one device appears on a second one after signing in.
 
 The address `http://localhost:8787` stops working for sign-in once
 `PUBLIC_ORIGIN` is your domain.
@@ -121,8 +148,9 @@ They are on the same machine, so copy them somewhere else too. To restore one:
     docker compose exec backup pg_restore -h db -U tally -d tally --clean --if-exists --single-transaction /backups/tally-YYYY-MM-DD.dump
     docker compose start tally
 
-Synced budgets are encrypted with a key only your devices hold. A restore brings
-back the data, not a lost pairing code.
+The dumps do not include `.env`. Keep a copy of it somewhere else: without
+`TALLY_DATA_KEY`, the saved keys, What-Ifs and spending history in a restored
+database cannot be read, and Tally refuses to start with a different key.
 
 ## Test
 

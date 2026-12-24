@@ -52,7 +52,7 @@ const slides=[
   steps:[
     ["Start the next year","Use the year picker to start blank or copy recurring defaults. You can switch back to the prior year anytime."],
     ["Back up before clearing","Settings → Sync & Backups can export one year or all years. Clear all for this year… requires typing the year and doesn’t affect other years. Exported files aren’t password-protected."],
-    phone?["Keep a browser backup","This edition saves on this device unless you turn on optional sync. Clearing browser data can remove data saved only here. Keep a backup if you move devices."]:
+    phone?["Keep a browser backup","Your budget is saved to your account, with a copy on this device for offline use. A backup file is an extra copy you control."]:
     online?["Know which copy you’re in","Tally Online syncs between browsers on your phone and PC. Keep your sync key safe; the Windows offline file is separate."]:
            ["Know which copy you’re in","This Windows app stores your budget on this device. Lock clears a remembered sign-in. Tally Online is a separate copy."],
   ],demo:[["2027","Saved and available"],["2028","Start blank or copy defaults"],["Backup","Export before clearing"]]},

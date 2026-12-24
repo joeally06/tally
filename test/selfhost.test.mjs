@@ -7,8 +7,13 @@ import {createApp} from '../server/server.mjs';
 import {IDLE_MS, parseAdminEmails} from '../server/auth.mjs';
 import {createTokenCheck} from '../server/google.mjs';
 import {createOllama} from '../server/ollama.mjs';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import '../web/account-sync.js';
+import '../web/spending-core.js';
 
 const origin = 'https://tally.example.test';
+const dataKey = 'a1'.repeat(32);
 const token = (bytes) => randomBytes(bytes).toString('base64url');
 // A PostgreSQL server the tests may create and drop databases on: `npm run test:db`.
 const server = process.env.TEST_DATABASE_URL || 'postgres://postgres:test@127.0.0.1:55432/postgres';
@@ -49,7 +54,7 @@ async function start(t, options = {}) {
   await admin.unsafe('CREATE DATABASE ' + name);
   const databaseUrl = Object.assign(new URL(server), {pathname: '/' + name}).href;
   const google = fakeGoogle();
-  const app = await createApp({origin, databaseUrl, google: google.settings, admins: ['admin@example.test'], trustProxy: true, ...options});
+  const app = await createApp({origin, databaseUrl, google: google.settings, admins: ['admin@example.test'], trustProxy: true, dataKey, ...options});
   await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
   t.after(async () => {
     app.server.closeAllConnections();
@@ -85,7 +90,7 @@ async function start(t, options = {}) {
     const text = await res.text();
     return {status: res.status, headers: res.headers, text, body: text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : null};
   };
-  return {app, base, call, signIn, mine};
+  return {app, base, call, signIn, mine, databaseUrl, google};
 }
 
 const sealed = () => ({format: 1, nonce: token(12), sealed: token(48)});
@@ -314,7 +319,9 @@ test('people: the admin adds, signs out and removes family', async (t) => {
   assert.equal((await call('/auth/users', {method: 'POST', data: {email: 'not an address'}})).status, 400);
   assert.equal((await call('/auth/users', {method: 'POST', data: {email: ' Kid@Example.test '}})).status, 201);
   let kid = (await signIn(email)).cookie;
-  assert.deepEqual((await call('/auth/me', {cookie: kid})).body, {email, name: '', admin: false});
+  const me = (await call('/auth/me', {cookie: kid})).body;
+  assert.deepEqual(me, {id: me.id, email, name: '', admin: false});
+  assert.ok(Number.isSafeInteger(me.id));
   assert.equal((await call('/', {cookie: kid})).status, 200);
   for (const [path, method] of [['/auth/users', 'GET'], ['/auth/users', 'POST'], ['/auth/users/1', 'DELETE']]) {
     assert.equal((await call(path, {method, cookie: kid, data: method === 'POST' ? {email: 'x@example.test'} : undefined})).status, 403);
@@ -374,6 +381,183 @@ test('Google keys: shared between requests, throttled, and refreshed', async () 
   clock += 3_600_000;
   assert.equal(await check(jwt({claims: {exp: clock / 1000 + 600}})), null);
   assert.equal(fetches, 2);
+});
+
+// The signed-in person's own store.
+async function store(call, cookie) {
+  const {id} = (await call('/auth/me', {cookie})).body;
+  const at = (name = '') => `/auth/store/${id}` + (name && '/' + name);
+  return {
+    id, at,
+    list: () => call(at(), {cookie}),
+    get: (name) => call(at(name), {cookie}),
+    put: (name, version, data) => call(at(name), {method: 'PUT', cookie, data: {version, data}}),
+  };
+}
+
+test('account data: saved per person, versioned and locked', async (t) => {
+  const {call, signIn, app, mine} = await start(t);
+  const me = await store(call, mine);
+  assert.deepEqual((await me.list()).body, {items: {}});
+  assert.deepEqual((await me.get('what-if')).body, {version: 0, data: null});
+  const record = {entries: [{id: 'abcdefgh', note: 'very private words'}]};
+  assert.deepEqual((await me.put('what-if', 0, record)).body, {version: 1});
+  assert.deepEqual((await me.get('what-if')).body, {version: 1, data: record});
+  // Writing over a version you have not seen is refused.
+  assert.equal((await me.put('what-if', 0, {entries: []})).status, 409);
+  assert.equal((await me.put('what-if', 7, {entries: []})).status, 409);
+  assert.deepEqual((await me.put('what-if', 1, null)).body, {version: 2});
+  assert.deepEqual((await me.get('what-if')).body, {version: 2, data: null});
+  await me.put('link:personal', 0, record);
+  assert.deepEqual((await me.list()).body, {items: {'link:personal': 1, 'what-if': 2}});
+  const {sealed} = await app.db.prepare('SELECT sealed FROM account_data WHERE name=?').bind('link:personal').first();
+  assert.ok(!Buffer.from(sealed, 'base64').toString('latin1').includes('private'));
+  // A copied row does not open as another item or for another person.
+  await app.db.prepare('UPDATE account_data SET sealed=? WHERE name=?').bind(sealed, 'what-if').run();
+  assert.equal((await me.get('what-if')).status, 500);
+
+  assert.equal((await me.put('secrets', 0, record)).status, 404);
+  assert.equal((await call(me.at('profile'), {method: 'PUT', data: {data: record}})).status, 400);
+  assert.equal((await call(me.at('profile'), {method: 'DELETE'})).status, 404);
+  assert.equal((await call(me.at('profile'), {method: 'PUT', data: {version: 0, data: {}}, headers: {Origin: 'https://other.example.test'}})).status, 403);
+  assert.equal((await call(me.at(), {cookie: null})).status, 401);
+
+  await call('/auth/users', {method: 'POST', data: {email: 'kid@example.test'}});
+  const kid = (await signIn('kid@example.test')).cookie;
+  const theirs = await store(call, kid);
+  assert.deepEqual((await theirs.list()).body, {items: {}});
+  // A tab left open by someone else neither reads nor writes.
+  for (const method of ['GET', 'PUT']) {
+    const res = await call(me.at('link:personal'), {method, cookie: kid, data: method === 'PUT' ? {version: 1, data: {}} : undefined});
+    assert.deepEqual([res.status, res.body.error], [403, 'wrong_account'], method);
+  }
+});
+
+test('account data: large spending history fits, other calls stay small', async (t) => {
+  const {call, mine} = await start(t);
+  const me = await store(call, mine);
+  const big = {entries: Array.from({length: 6000}, (_, i) => ({id: 'row-' + i, description: 'x'.repeat(120), importKey: 'k'.repeat(300)}))};
+  assert.equal((await me.put('spending:personal', 0, big)).status, 200);
+  assert.equal((await me.get('spending:personal')).body.data.entries.length, 6000);
+  assert.equal((await me.put('spending:household', 0, {junk: 'x'.repeat(6_100_000)})).status, 413);
+});
+
+test('account data: removing a person keeps it, and the key is checked at startup', async (t) => {
+  const {call, signIn, app, databaseUrl, google} = await start(t);
+  const email = 'kid@example.test';
+  await call('/auth/users', {method: 'POST', data: {email}});
+  let kid = (await signIn(email)).cookie;
+  const before = await store(call, kid);
+  await before.put('profile', 0, {name: 'Kid'});
+  assert.equal((await call(`/auth/users/${before.id}`, {method: 'DELETE'})).status, 200);
+  assert.equal((await call('/auth/me', {cookie: kid})).status, 401);
+  assert.equal((await signIn(email)).cookie, null);
+  assert.ok(!(await call('/auth/users')).body.users.some((u) => u.email === email));
+  await call('/auth/users', {method: 'POST', data: {email}});
+  // Another Google account that now has the address does not get the saved budgets.
+  assert.equal((await signIn(email, {claims: {sub: 'new-sub'}})).cookie, null);
+  kid = (await signIn(email)).cookie;
+  const after = await store(call, kid);
+  assert.equal(after.id, before.id);
+  assert.deepEqual((await after.get('profile')).body.data, {name: 'Kid'});
+  assert.equal((await app.db.prepare('SELECT COUNT(*) AS n FROM users').first()).n, 2);
+
+  const settings = {origin, databaseUrl, google: google.settings, admins: ['admin@example.test']};
+  await assert.rejects(createApp({...settings}), /TALLY_DATA_KEY/);
+  await assert.rejects(createApp({...settings, dataKey: 'short'}), /TALLY_DATA_KEY/);
+  await assert.rejects(createApp({...settings, dataKey: 'b2'.repeat(32)}), /does not match/);
+});
+
+test('sign-in names the person to the browser', async (t) => {
+  const {call, signIn} = await start(t);
+  const res = await signIn('admin@example.test');
+  const {id} = (await call('/auth/me', {cookie: res.cookie})).body;
+  const wanted = `tally_user=${id}; Path=/; SameSite=Lax; Max-Age=31536000; Secure`;
+  assert.ok((await call('/', {cookie: res.cookie})).headers.getSetCookie().includes(wanted));
+});
+
+const {merge, baseOf} = globalThis.TallyAccountMerge;
+const row = (id, cents, extra) => ({id, cents, ...extra});
+const spent = (...entries) => ({enabled: true, entries});
+const ids = (record) => record.entries.map((e) => e.id + ':' + e.cents);
+
+test('merging spending: adds, edits and deletions from both devices', () => {
+  const base = baseOf('spending:personal', spent(row('keep', 1), row('gone', 2), row('mine', 3), row('yours', 4), row('both', 5)));
+  const local = spent(row('keep', 1), row('mine', 30), row('yours', 4), row('both', 50), row('new-here', 6));
+  const remote = spent(row('keep', 1), row('gone', 2), row('mine', 3), row('yours', 40), row('both', 51), row('new-there', 7));
+  // "gone" was deleted here. "both" was edited twice: the device syncing now wins.
+  assert.deepEqual(ids(merge('spending:personal', base, local, remote)),
+    ['keep:1', 'mine:30', 'yours:40', 'both:50', 'new-there:7', 'new-here:6']);
+  // An edit beats a deletion, and a first sync only adds.
+  assert.deepEqual(ids(merge('spending:personal', base, spent(), spent(row('keep', 9)))), ['keep:9']);
+  assert.deepEqual(ids(merge('spending:personal', null, spent(row('a', 1)), spent(row('b', 2)))), ['b:2', 'a:1']);
+  const bank = {importKey: 'csv-1'};
+  assert.deepEqual(ids(merge('spending:personal', null, spent(row('a', 1, bank)), spent(row('b', 1, bank)))), ['b:1']);
+  // Turning the card off carries over.
+  assert.equal(merge('spending:personal', base, {enabled: false, entries: []}, spent()).enabled, false);
+  assert.equal(merge('spending:personal', base, spent(), {enabled: false, entries: []}).enabled, false);
+});
+
+test('two merged spending histories can still be read', () => {
+  const entries = Array.from({length: 6001}, (_, i) => ({id: 'entry-id-' + i, year: '2027', date: '2027-01-05', cents: 1, kind: 'expense', category: '', description: 'x'}));
+  assert.equal(globalThis.TallySpendingCore.normalizeRecord({version: 1, rev: 'revision1', enabled: true, entries}).entries.length, 6001);
+});
+
+test('merging What-Ifs keeps both versions of one edited twice', () => {
+  const what = (amount, active = '2026') => ({id: 'scenario-1', book: {active, amount, appearance: {name: 'Move house'}}});
+  const base = baseOf('what-if', {entries: [what(1)]});
+  const {entries} = merge('what-if', base, {entries: [what(2)]}, {entries: [what(3)]});
+  assert.deepEqual(entries.map((e) => [e.book.amount, e.book.appearance.name]), [[2, 'Move house'], [3, 'Move house (other device)']]);
+  assert.notEqual(entries[1].id, 'scenario-1');
+  // Only looking at another year is not an edit.
+  assert.equal(merge('what-if', base, {entries: [what(1, '2027')]}, {entries: [what(3)]}).entries[0].book.amount, 3);
+  assert.equal(merge('what-if', base, {entries: []}, {entries: [what(1)]}).entries.length, 0);
+});
+
+test('merging the welcome name: the account wins on a new device', () => {
+  const account = {name: 'Sam', enabled: true, intro: true};
+  assert.deepEqual(merge('profile', null, {name: '', enabled: true, intro: false}, account), account);
+  const base = baseOf('profile', account);
+  assert.equal(merge('profile', base, {...account, name: 'Alex'}, account).name, 'Alex');
+  assert.equal(merge('profile', base, account, {...account, name: 'Alex'}).name, 'Alex');
+});
+
+test('a different person on the same browser gets their own data', () => {
+  const saved = new Map([['tally-phone-budget-v1', 'first'], ['tally-spending-v1:personal', 'spent'], ['tally-ask-device-v1', 'device']]);
+  const storage = {getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, String(v)), removeItem: (k) => saved.delete(k)};
+  const script = readFileSync(new URL('../web/session.js', import.meta.url), 'utf8');
+  const open = (id) => {
+    const window = {};
+    runInNewContext(script, {window, document: {cookie: 'tally_user=' + id, addEventListener() {}}, addEventListener() {},
+      localStorage: new Proxy(storage, {ownKeys: () => [...saved.keys()], getOwnPropertyDescriptor: () => ({enumerable: true, configurable: true})}),
+      location: {search: '', hash: ''}, history: {}, navigator: {}});
+    assert.ok(!window.TallyWrongPerson);
+  };
+  open(1); // the data already here goes to the first person to sign in
+  assert.equal(saved.get('tally-phone-budget-v1'), 'first');
+  open(2);
+  assert.equal(saved.get('tally-phone-budget-v1'), undefined);
+  assert.equal(saved.get('tally-spending-v1:personal'), undefined);
+  assert.equal(saved.get('tally-ask-device-v1'), 'device');
+  saved.set('tally-phone-budget-v1', 'second');
+  open(1);
+  assert.deepEqual([saved.get('tally-phone-budget-v1'), saved.get('tally-spending-v1:personal')], ['first', 'spent']);
+  open(2);
+  assert.equal(saved.get('tally-phone-budget-v1'), 'second');
+});
+
+test('a page stops syncing once someone else signs in', async () => {
+  const saved = new Map([['tally-owner-v1', '1']]);
+  const document = {cookie: 'tally_user=1', body: {dataset: {}}};
+  let answer;
+  const context = {document, AbortSignal, localStorage: {getItem: (k) => saved.get(k) ?? null}, fetch: () => new Promise((done) => { answer = done; })};
+  runInNewContext(readFileSync(new URL('../web/account-sync.js', import.meta.url), 'utf8'), context);
+  const pending = context.TallyAccount.get('link:personal');
+  document.cookie = 'tally_user=2';
+  saved.set('tally-owner-v1', '2');
+  answer(Response.json({version: 1, data: {c: 'first person'}}));
+  await assert.rejects(pending, /Sign in again/);
+  assert.equal(context.TallyAccount.active(), false);
 });
 
 test('startup refuses unsafe settings', async () => {
