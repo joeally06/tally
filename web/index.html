@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="tally-cloud-api" content="https://tally-iphone-reminders.ashtonboomer123.workers.dev"><meta name="tally-alerts-api" content="https://tally-iphone-reminders.ashtonboomer123.workers.dev"><meta name="tally-phone-release" content="Tally 1.4" data-build="2111"><meta name="theme-color" content="#16334e"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Tally"><meta name="description" content="A personal budget planner that saves locally in your browser."><link rel="apple-touch-icon" href="icon.png?v=3"><link rel="icon" href="icon.png?v=3"><link rel="stylesheet" href="app.css?v=guided-1"><link rel="manifest" href="manifest.webmanifest"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://tally-iphone-reminders.ashtonboomer123.workers.dev; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"><title>Tally</title></head>
+<body data-tally-mode="phone">
+<header><div class="brand"><img class="glyph" src="icon.png?v=3" alt="" width="36" height="36"><span><button type="button" id="choose-budget" aria-label="Switch budget" aria-haspopup="dialog" hidden><span id="budget-name">Tally</span><span class="budget-switch-caret" aria-hidden="true"></span></button><small id="budget-tagline">Money made simple</small></span></div><div class="header-tools"><div class="history-actions" role="group" aria-label="Budget edit history">
+<button type="button" id="undo-budget" aria-label="Undo" title="No saved changes to undo" disabled><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h11a4 4 0 0 1 0 8h-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Undo</span></button>
+<button type="button" id="redo-budget" aria-label="Redo" title="No saved changes to redo" disabled><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5m5-5H9a4 4 0 0 0 0 8h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Redo</span></button>
+</div><select id="choose-year" aria-label="Budget year"><option>2027</option></select><button id="budget-menu" type="button" aria-label="Settings" aria-haspopup="dialog" title="Settings"><svg class="settings-icon" width="22" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M3 4h18M3 10h13M3 16h8"/></svg><span class="settings-label">Settings</span></button></div></header>
+<nav aria-label="Budget sections"><button data-tab="plan" aria-selected="true"><span aria-hidden="true">◫</span>Cash Flows</button><button data-tab="analysis" aria-selected="false"><span aria-hidden="true">▤</span>Analysis</button><button data-tab="overview" aria-selected="false"><span aria-hidden="true">≡</span>Setup</button><button data-tab="debt" aria-selected="false"><span aria-hidden="true">◎</span>Debt</button><button data-tab="expenses" aria-selected="false"><span aria-hidden="true">◇</span>Extras</button><button data-tab="goals" aria-selected="false"><span aria-hidden="true">◇</span>Goals</button><button type="button" id="budget-more" aria-controls="budget-more-sheet" aria-expanded="false" hidden><span aria-hidden="true">···</span>More</button></nav>
+<div id="budget-more-backdrop" aria-hidden="true" hidden></div>
+<section id="budget-more-sheet" aria-labelledby="budget-more-heading" hidden><div class="budget-more-handle" aria-hidden="true"></div><div class="row"><h2 id="budget-more-heading">More</h2><button type="button" id="budget-more-close">Done</button></div><div id="budget-more-tabs"></div></section>
+<p id="phone-storage-error" role="alert" hidden>Tally couldn’t open this browser’s storage. Your saved data wasn’t replaced. Open the link in a regular Safari tab and try again.</p><aside class="cloud-household-banner" id="cloud-household-banner" hidden><strong id="cloud-household-title">Household budget</strong><div class="household-actions"><button id="cloud-open-sharing" type="button">Sharing</button><button id="cloud-back-personal" type="button">Return to personal budget</button></div><details id="household-local-draft" hidden><summary>Unsaved draft kept on this device</summary><p class="hint">Your editing access changed. Copy these details before leaving if you want to keep them. Nothing was saved or synced from this draft.</p><label>Draft details<textarea id="household-draft-text" readonly rows="3"></textarea></label><button type="button" id="household-draft-discard">Discard this draft</button></details></aside><aside id="what-if-banner" aria-label="What-If budget" hidden><strong>WHAT-IF</strong><span>Only this copy changes.</span><button type="button" id="what-if-compare" aria-haspopup="dialog">Compare</button></aside><main id="screen" aria-live="polite"></main>
+
+<dialog id="what-if-picker" aria-labelledby="what-if-picker-title">
+ <div class="row settings-heading"><h2 id="what-if-picker-title">Budgets</h2><button type="button" data-what-if="close">Done</button></div>
+ <div id="what-if-picker-body" class="what-if-body">
+  <h3>Live budgets</h3><div id="what-if-live" class="what-if-list"></div>
+  <h3>What-If budgets</h3><div id="what-if-list" class="what-if-list"></div>
+  <p class="hint">What-If budgets stay on this device. They don’t sync, send reminders, or get shared.</p>
+  <div class="controls"><button type="button" class="primary" data-what-if="copy">Duplicate current budget</button><button type="button" data-what-if="blank">Start from scratch</button></div>
+  <form id="what-if-create" hidden><label>What-If budget name<input name="name" type="text" maxlength="48" required></label><p class="hint" id="what-if-create-hint"></p><div class="controls"><button type="submit" class="primary">Create What-If</button><button type="button" data-what-if="cancel">Cancel</button></div></form>
+  <p id="what-if-status" role="status"></p>
+ </div>
+</dialog>
+<dialog id="what-if-results" aria-labelledby="what-if-results-title">
+ <div class="row settings-heading"><h2 id="what-if-results-title">Compare budgets</h2><button type="button" id="what-if-done">Done</button></div>
+ <div id="what-if-comparison" class="what-if-body"></div>
+</dialog>
+<dialog id="spending-dialog" aria-labelledby="spending-dialog-title">
+ <div class="row settings-heading"><h2 id="spending-dialog-title">Spending history</h2><button type="button" id="spending-close">Done</button></div>
+ <div id="spending-dialog-body"></div>
+</dialog>
+<dialog id="budget-settings" aria-labelledby="menu-heading">
+<div class="row settings-heading"><div><h2 id="menu-heading">Settings</h2><p class="hint">Make the budget work the way you do.</p></div><button type="button" data-menu="close" aria-label="Close settings">Close</button></div>
+<div class="settings-tabs" role="tablist" aria-label="Settings sections">
+<button type="button" role="tab" id="appearance-tab" aria-controls="appearance-pane" aria-selected="true">Appearance</button>
+<button type="button" role="tab" id="categories-tab" aria-controls="categories-pane" aria-selected="false" tabindex="-1">Categories &amp; income</button>
+<button type="button" role="tab" id="alerts-tab" aria-controls="alerts-pane" aria-selected="false" tabindex="-1">Alerts</button>
+<button type="button" role="tab" id="help-tab" aria-controls="help-pane" aria-selected="false" tabindex="-1">Help</button>
+<button type="button" role="tab" id="backups-tab" aria-controls="backups-pane" aria-selected="false" tabindex="-1">Sync &amp; Backups</button>
+<button type="button" role="tab" id="sharing-tab" aria-controls="sharing-pane" aria-selected="false" tabindex="-1">Sharing</button>
+
+</div>
+<section class="settings-page" role="tabpanel" aria-labelledby="appearance-tab" id="appearance-pane"><div class="appearance-workspace"><form id="appearance-form">
+<div class="appearance-top"><label class="settings-name">Budget name<input name="name" type="text" maxlength="48" required></label><button type="button" id="show-dashboard-preview" aria-controls="dashboard-sample" aria-expanded="false">Show dashboard preview</button></div>
+<fieldset class="setting-row "><legend>Theme</legend><div class="setting-choices"><label title="Light"><input type="radio" name="theme" value="light" checked><span>Light</span></label><label title="Dark"><input type="radio" name="theme" value="dark"><span>Dark</span></label><label title="System"><input type="radio" name="theme" value="system"><span>System</span></label></div></fieldset>
+<fieldset class="setting-row accent-choices"><legend>Accent color</legend><div class="setting-choices"><label title="Blue"><input type="radio" name="accent" value="blue" checked><span>Blue</span></label><label title="Teal"><input type="radio" name="accent" value="teal"><span>Teal</span></label><label title="Violet"><input type="radio" name="accent" value="violet"><span>Violet</span></label><label title="Amber"><input type="radio" name="accent" value="amber"><span>Amber</span></label><label title="Rose"><input type="radio" name="accent" value="rose"><span>Rose</span></label><label title="Custom…"><input type="radio" name="accent" value="other"><span>Custom…</span></label></div></fieldset>
+<div class="full custom-accent" id="custom-accent" hidden>
+<div id="color-wheel" class="color-wheel" tabindex="0" role="group" aria-label="Color wheel. Left and right change hue. Up and down change saturation."><span id="wheel-dot" aria-hidden="true"></span></div>
+<div class="color-fields">
+<label>Hex color<input name="accentHex" type="text" autocomplete="off" spellcheck="false" maxlength="9" placeholder="#3C77A2" aria-describedby="color-help"></label>
+<p id="color-help" class="hint">Use 3 or 6 hex digits.</p>
+<label>Brightness<input id="accent-light" type="range" min="0" max="100" step="1" value="100"></label>
+<div id="accent-sample" aria-label="Accent color preview">Accent preview</div>
+</div>
+</div>
+<fieldset class="setting-row "><legend>Layout</legend><div class="setting-choices"><label title="Dashboard"><input type="radio" name="layout" value="dashboard" checked><span>Dashboard</span></label><label title="Stacked"><input type="radio" name="layout" value="stacked"><span>Stacked</span></label><label title="Compact"><input type="radio" name="layout" value="compact"><span>Compact</span></label></div></fieldset>
+<fieldset class="setting-row "><legend>Open Cash Flows to</legend><div class="setting-choices"><label title="Annual"><input type="radio" name="openingView" value="annual" checked><span>Annual</span></label><label title="Current budget period"><input type="radio" name="openingView" value="current"><span>Current budget period</span></label><label><input type="radio" name="openingView" value="week"><span>Current week</span></label><label><input type="radio" name="openingView" value="last"><span>Last opened</span></label></div></fieldset>
+<p class="hint opening-caption">Tally uses your device’s date. Monthly budgets open to the current month. If today is outside this budget’s dates, Cash Flows opens to Annual.</p>
+<details class="display-settings" id="display-preferences"><summary>Dashboard display</summary>
+ <fieldset class="setting-row"><legend>Text size</legend><div class="setting-choices"><label><input type="radio" name="textSize" value="small"><span>Small</span></label><label><input type="radio" name="textSize" value="standard"><span>Standard</span></label><label><input type="radio" name="textSize" value="large"><span>Large</span></label><label><input type="radio" name="textSize" value="largest"><span>Extra large</span></label></div></fieldset>
+ <fieldset class="setting-row"><legend>Chart</legend><div class="setting-choices"><label><input type="radio" name="chart" value="pie"><span>Pie</span></label><label><input type="radio" name="chart" value="donut"><span>Donut</span></label><label><input type="radio" name="chart" value="bars"><span>Bars</span></label></div></fieldset>
+ <fieldset class="setting-row"><legend>Chart labels</legend><div class="setting-choices"><label><input type="radio" name="chartLabels" value="dollars"><span>Dollars</span></label><label><input type="radio" name="chartLabels" value="percent"><span>Percent</span></label><label><input type="radio" name="chartLabels" value="both"><span>Both</span></label></div></fieldset>
+ <fieldset class="setting-row"><legend>Schedule table</legend><div class="compact-checks"><label><input name="stripe" type="checkbox"> Shade alternate rows</label><label><input name="sticky" type="checkbox"> Pin column headings</label></div></fieldset>
+ <fieldset class="setting-row"><legend>Dollar amounts</legend><div class="setting-choices"><label><input type="radio" name="decimals" value="cents"><span>Show cents</span></label><label><input type="radio" name="decimals" value="whole"><span>Whole dollars</span></label></div></fieldset>
+ <fieldset class="setting-row"><legend>Negative amounts</legend><div class="setting-choices"><label><input type="radio" name="negatives" value="minus"><span>−$25</span></label><label><input type="radio" name="negatives" value="parentheses"><span>($25)</span></label></div></fieldset>
+ <fieldset class="setting-row"><legend>Date style</legend><div class="setting-choices"><label><input type="radio" name="dateStyle" value="words"><span>Jan 3–16</span></label><label><input type="radio" name="dateStyle" value="numeric"><span>01/03–01/16</span></label></div></fieldset>
+ <div class="row"><strong>Dashboard cards</strong><button type="button" id="reset-cards">Reset cards</button></div>
+ <p class="hint">Show or hide cards and change their order. Date range and Net always stay visible.</p>
+ <div id="dashboard-card-settings"></div>
+ <div class="setting-row" id="spending-setting" hidden><label class="spending-toggle-label"><input type="checkbox" id="spending-toggle"> Show Planned vs. Spent</label><p class="hint">Saved immediately on this device. Logged spending isn’t synced or included in budget backups. Hiding the card keeps your entries.</p></div>
+</details>
+<details class="display-settings" id="main-tab-preferences"><summary>Main tabs</summary>
+ <p class="hint">Reorder tabs to choose what’s most accessible. When you set a custom order, the first three visible tabs stay on the iPhone bar and the rest go into More. Unchecking a tab hides it without deleting anything.</p>
+ <div id="main-tab-settings"></div>
+ <div class="main-tab-preview"><strong>Tab bar preview</strong><div id="main-tab-sample" aria-live="polite"></div><p class="hint" id="main-tab-more-preview" hidden></p></div>
+ <button type="button" id="reset-main-tabs">Reset main tabs</button>
+</details>
+<details class="display-settings" id="welcome-preferences"><summary>Welcome name</summary>
+<label>Your name<input id="settings-welcome-name" name="welcomeName" type="text" maxlength="48" autocomplete="given-name"></label>
+<div class="compact-checks welcome-setting-toggle"><label><input id="settings-welcome-enabled" type="checkbox" checked> Show welcome screen on launch</label></div>
+<p class="hint">The welcome stays up for two seconds. Turning it off keeps your name saved in this browser.</p></details>
+<details class="display-settings" id="theme-preferences"><summary>Saved themes</summary>
+ <p class="hint">Save a combination of theme, color, layout, and text size. Loading a theme previews it before you save settings.</p>
+ <div class="theme-actions"><label>Theme name<input id="theme-name" maxlength="32"></label><button id="save-theme" type="button">Save as theme</button></div>
+ <div id="saved-themes"></div>
+</details>
+
+</form><aside id="dashboard-sample" class="sample-dashboard" hidden>
+<div class="sample-title"><strong>Dashboard preview</strong><span>Sample figures · not saved</span></div>
+<div class="preview-modes" role="group" aria-label="Preview date range"><button type="button" data-demo-view="week">Weekly</button><button type="button" data-demo-view="pair">Two periods</button><button type="button" data-demo-view="annual">Annual</button></div>
+<div id="dashboard-preview" class="dashboard-preview" inert></div>
+</aside></div></section>
+<section class="settings-page" role="tabpanel" aria-labelledby="categories-tab" id="categories-pane" hidden><div id="settings-categories"></div></section>
+<section class="settings-page" role="tabpanel" aria-labelledby="alerts-tab" id="alerts-pane" hidden>
+ <h3>Budget reminders</h3>
+ <p class="hint">Get one notification around 9 a.m. local time on each reminder day, even when Tally is closed. Only the delivery times and this device’s push subscription leave Tally. Names, amounts, and budget details stay on your device.</p>
+ <form id="alerts-form"><label>Days before each payment<input type="number" name="lead" min="0" max="30" step="1" value="1" required inputmode="numeric"></label>
+ <p class="hint">Choose 0 for the day it’s due, or up to 30 days early.</p>
+ <label>Which bills?<select name="billScope"><option value="all">All bills</option><option value="selected">Selected bills</option><option value="none">No bills</option></select></label>
+ <fieldset id="alerts-bill-picker" hidden><legend>Bills to notify me about</legend><div id="alerts-bill-list"></div></fieldset>
+ <details data-loan-reminder-options><summary>Choose loans to remind me about</summary><div id="alerts-loan-list"></div></details>
+ <fieldset class="budget-input-group"><legend>Optional budget alerts</legend>
+  <div class="compact-checks"><label><input type="checkbox" name="paycheckAlert"> Shortfall before payday</label></div>
+  <p class="hint">Get a heads-up one day before planned charges leave a gap ahead of a scheduled paycheck. Add dated pay schedules in Setup. This doesn’t check your bank balance.</p>
+  <div class="compact-checks"><label><input type="checkbox" name="weeklyDigest"> Weekly budget digest</label></div>
+  <p class="hint">Get a Monday recap of how many payments are scheduled that week. No amounts appear in either budget alert.</p>
+ </fieldset>
+ <div class="compact-checks"><label><input type="checkbox" name="showBillNames"> Show bill and loan names in notifications</label></div>
+ <p class="hint">Off by default. If you turn this on, names may show on your lock screen. Names never leave this device.</p>
+ <button type="submit" class="primary" disabled>Enable iPhone notifications</button>
+ <button type="button" id="alerts-test" hidden>Send test notification</button>
+ <button type="button" id="alerts-disable" hidden>Turn off reminders</button>
+ </form><p id="alerts-status" role="status"></p>
+</section>
+<section class="settings-page" role="tabpanel" aria-labelledby="help-tab" id="help-pane" hidden>
+ <div class="backup-intro"><h3>Learn Tally</h3><p class="hint">A short walkthrough of the budget, Analysis, debt, goals, and settings. Jump straight to the part you need.</p></div>
+ <button class="primary" type="button" id="open-tutorial">Open tutorial</button>
+ <!-- phone-update-only --><button type="button" id="phone-show-notes" aria-haspopup="dialog">What’s New</button><!-- /phone-update-only -->
+</section>
+<section class="settings-page backup-settings" role="tabpanel" aria-labelledby="backups-tab" id="backups-pane" hidden>
+<div id="what-if-json-backups"><div class="backup-intro"><h3>Keep a separate copy</h3><p class="hint">Save a full backup outside the app so you can restore it later, with or without cloud sync.</p></div>
+<div class="backup-actions"><button type="button" class="primary" data-menu="export-all">Back up all years</button><button type="button" data-menu="export-year">Export this year</button></div>
+<label class="settings-restore">Restore a backup<input id="menu-import" type="file" accept=".json,application/json"></label>
+<p class="hint">You’ll confirm before any saved year is replaced.</p></div>
+<div id="tally-cloud" class="tally-cloud" hidden>
+ <h3>Cloud backup &amp; sync</h3>
+ <p id="cloud-status-type" class="hint"></p>
+ <p class="hint">Nothing is uploaded until you opt in. Keep your pairing code somewhere private. Tally cannot recover it for you.</p>
+ <p id="cloud-status" role="status"></p>
+ <div id="cloud-start">
+  <div class="backup-actions"><button class="primary" type="button" id="cloud-enable">Turn on encrypted sync</button></div>
+  <form class="cloud-join" id="cloud-join"><label>Have a pairing or invite code?<input id="cloud-join-code" type="password" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Tally cloud code"></label><button type="submit">Connect this device</button></form>
+ </div>
+ <div id="cloud-management" hidden>
+  <div class="backup-actions"><button class="primary" type="button" id="cloud-now">Sync now</button><button type="button" id="cloud-history">See backup history</button></div>
+  <div class="backup-actions"><button type="button" id="cloud-pair">Show owner recovery code</button><button type="button" id="cloud-disconnect">Disconnect this device</button><button type="button" class="danger" id="cloud-delete" hidden>Delete cloud copy</button></div>
+  <details id="cloud-device-controls" hidden><summary>Manage connected devices</summary>
+   <p class="hint">Use a new code for each device. Disconnecting one stops future sync there, but cannot erase its local copy.</p>
+   <div class="backup-actions"><button type="button" id="cloud-devices-refresh">Refresh devices</button></div>
+   <div id="cloud-device-enroll" hidden><p class="hint">Older shared pairing codes can't identify individual devices. Enabling device controls retires those codes. Your budget, backups and household invite are kept.</p><button type="button" id="cloud-device-upgrade">Enable device controls on this device</button></div>
+   <ul id="cloud-device-list" aria-label="Connected devices"></ul><p id="cloud-owner-transfer" class="hint" hidden><button type="button" id="cloud-device-replace-owner">Replace owner device</button> Use your owner recovery code on another device first if the original device is lost.</p>
+   <form id="cloud-device-add" class="cloud-join" hidden><label>Device label<input id="cloud-device-name" maxlength="32" placeholder="e.g. Windows laptop" autocomplete="off" required></label><button type="submit">Create device code</button></form>
+  </details>
+  <div id="cloud-history-list" class="cloud-join" hidden><label>Saved version<select id="cloud-versions"></select></label><button type="button" id="cloud-preview">Preview selected backup</button></div>
+  <div id="cloud-display-code" hidden><label>Private code<input id="cloud-code" readonly autocomplete="off" spellcheck="false"></label><p class="hint" id="cloud-code-guide">Treat this like a password. It unlocks this budget, not your other budget.</p><button type="button" id="cloud-hide-code">Hide code</button></div>
+ </div>
+ <div id="cloud-review" class="cloud-review" hidden>
+  <h4 id="cloud-review-title"></h4><p id="cloud-review-details"></p><ul id="cloud-review-diff"></ul><div id="cloud-review-items" hidden></div><p class="hint">To keep your current copy separately, use Back up all years above before choosing.</p>
+  <div class="backup-actions"><button type="button" class="primary" id="cloud-review-merge" hidden>Save chosen changes</button><button type="button" id="cloud-review-local">Keep this device’s copy</button><button type="button" id="cloud-review-cloud">Keep cloud copy</button><button type="button" id="cloud-review-cancel">Cancel</button></div>
+ </div>
+
+</div>
+<div class="year-reset-area">
+ <h3>Start over for this year</h3>
+ <p class="hint">Clear the selected year’s budget without removing the year or changing any other years.</p>
+ <button id="clear-year" type="button" class="danger" data-menu="clear-year">Clear all for this year…</button>
+</div>
+</section>
+<section class="settings-page backup-settings" role="tabpanel" aria-labelledby="sharing-tab" id="sharing-pane" hidden>
+ <h3 id="sharing-current-title">Budget sharing</h3>
+ <p id="sharing-current-scope" class="hint">Invite people to this budget. Other budgets stay private.</p>
+ <p id="sharing-status" role="status"></p>
+ <p id="sharing-explainer" class="hint"></p>
+ <div class="backup-actions"><button type="button" id="cloud-switch" hidden>Open Household Budget</button><button type="button" id="cloud-shared-personal" hidden>Open shared Personal Budget</button><button type="button" id="sharing-open-sync" hidden>Open Sync &amp; Backups</button></div>
+ <div id="sharing-join-wrap" hidden>
+  <h4 id="sharing-join-title">Join a Household Budget</h4>
+  <p class="hint">Only use an invite from someone you know. Joining does not share your Personal Budget.</p>
+  <form class="cloud-join" id="sharing-join"><label>Invite code<input id="sharing-join-code" type="password" maxlength="320" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><button class="primary" type="submit">Accept invite</button></form>
+ </div>
+ <div id="sharing-members" hidden>
+  <form class="cloud-join" id="sharing-invite"><label>Member name<input id="sharing-label" placeholder="e.g. Jamie" maxlength="32" autocomplete="off" required></label>
+   <label>Access<select id="sharing-role"><option value="viewer">Can view</option><option value="editor">Can edit</option></select></label>
+   <button class="primary" type="submit">Create invite link</button>
+  </form>
+  <p class="hint">Links work once and expire in 24 hours. Editors can change the shared budget; only you can manage members.</p>
+  <div class="sharing-invite-result" id="sharing-invite-result" hidden>
+   <label>Private invite link<input id="sharing-link" readonly autocomplete="off" spellcheck="false"></label>
+   <div class="backup-actions"><button id="sharing-copy" type="button">Copy link</button><button id="sharing-hide" type="button">Hide link</button></div>
+  </div>
+  <h4>Members and pending invites</h4>
+  <ul id="sharing-list" aria-label="Household members"></ul>
+  <button id="sharing-refresh" type="button">Refresh members</button>
+ </div>
+</section>
+<p id="menu-status" class="dialog-status" role="status"></p>
+<div id="appearance-footer" class="settings-actions appearance-footer">
+<button type="button" id="reset-appearance">Reset appearance</button>
+<button type="button" data-menu="close">Cancel</button>
+<button type="submit" form="appearance-form" class="primary">Save settings</button>
+</div>
+</dialog>
+<dialog id="frequency-dialog" aria-labelledby="frequency-heading">
+<div class="row menu-heading"><h2 id="frequency-heading">Budget frequency</h2><button type="button" id="frequency-cancel">Cancel</button></div>
+<form id="frequency-form">
+<p class="hint">Sets the budget periods for this year. Paychecks with their own schedules, bills, loans, and dated expenses keep their dates. Past goal contributions stay saved.</p>
+<label>How often do you want to budget?<select name="cadence"><option value="weekly">Weekly (every 7 days)</option><option value="biweekly">Every two weeks (every 14 days)</option><option value="monthly">Monthly (calendar months)</option></select></label>
+<label id="frequency-amount-options" hidden>Amounts entered per period<select name="amounts"><option value="convert">Keep roughly the same yearly pace</option><option value="keep">Keep entered amounts as-is</option></select></label>
+<div id="frequency-preview" aria-live="polite"></div>
+<p id="frequency-status" role="status"></p>
+<button class="primary" id="frequency-save" disabled>Save frequency</button>
+</form>
+</dialog>
+<dialog id="new-year-dialog" aria-labelledby="new-year-heading">
+<div class="row menu-heading"><h2 id="new-year-heading">Start a new year</h2><button type="button" id="cancel-year">Cancel</button></div>
+<p class="hint" id="rollover-help"></p>
+<form id="new-year-form">
+<label>Start with<select id="carry-forward"><option value="copy">Choose what to carry forward</option><option value="blank">A blank budget</option></select></label>
+<div id="year-rollover-review"></div>
+<fieldset id="rollover-choices"><legend>Carry into next year</legend><div class="compact-checks" id="rollover-checks"></div></fieldset>
+<p class="hint">Spending logs, paid marks, and period overrides stay in the old year. Loan history needed to calculate future payments stays with loans you carry.</p>
+<div id="year-rollover-preview" hidden aria-live="polite"></div>
+<div class="controls"><button type="submit" class="primary" id="next-budget">Preview next year</button><button type="button" class="primary" id="confirm-next-year" hidden>Create next year</button></div>
+</form><p id="rollover-status" class="dialog-status" role="status"></p>
+</dialog>
+<dialog id="clear-year-dialog" aria-labelledby="clear-year-heading" aria-describedby="clear-year-warning">
+ <h2 id="clear-year-heading">Clear this budget year?</h2>
+ <p class="hint">Logged spending stays on this device. Clearing the plan does not delete spending history.</p><p id="clear-year-warning" class="hint">This removes income, bills, loans, extras, goals, overrides, and custom labels and pay schedules for this year. Other years, this year’s start date, and app settings stay as they are. You can’t undo this without a backup.</p>
+ <button id="clear-year-backup" type="button">Export this year first</button>
+ <p class="hint">An exported backup is not password-protected.</p>
+ <form id="clear-year-form" autocomplete="off">
+  <label for="clear-year-confirm"><span id="clear-year-label">Type the year to confirm</span></label>
+  <input id="clear-year-confirm" name="year" type="text" inputmode="numeric" maxlength="4" required>
+  <div class="controls"><button id="clear-year-cancel" type="button" autofocus>Cancel</button><button id="clear-year-submit" type="submit" class="danger" disabled>Clear this year</button></div>
+ </form>
+ <p id="clear-year-status" class="dialog-status" role="status"></p>
+</dialog>
+<dialog id="tally-quick-paycheck" aria-labelledby="tally-quick-heading">
+<div class="row"><h2 id="tally-quick-heading">First pay period</h2><button id="tally-quick-close" type="button" aria-label="Close setup">Close</button></div>
+<div id="tally-quick-content"></div></dialog>
+<dialog id="tally-tutorial" aria-labelledby="tutorial-title">
+ <div class="tutorial-top"><strong>Tally walkthrough</strong><span id="tutorial-count" role="status"></span></div>
+ <progress id="tutorial-progress" aria-label="Tutorial progress" max="8" value="1"></progress>
+ <div class="tutorial-heading"><h2 id="tutorial-title" tabindex="-1">Start with one pay period</h2>
+  <label>Jump to<select id="tutorial-chapter"></select></label>
+ </div>
+ <div id="tutorial-content"></div>
+ <div class="tutorial-actions"><button type="button" id="tutorial-skip">Skip tutorial</button><div>
+  <button type="button" id="tutorial-back">Back</button><button type="button" class="primary" id="tutorial-next">Next</button>
+ </div></div>
+</dialog>
+<!-- phone-update-only --><dialog id="phone-release-notes" aria-labelledby="phone-notes-heading">
+ <div class="row phone-notes-top"><span id="phone-notes-version">Tally 1.4</span><button type="button" data-phone-notes-close aria-label="Close release notes">×</button></div>
+ <h2 id="phone-notes-heading">What’s new</h2><p class="hint">Here’s what changed on iPhone.</p>
+ <ul><li><strong>Guided year-end rollover</strong><span>From the year menu, choose what to carry forward and preview the new year before creating it. Your old year stays saved.</span></li>
+ <li><strong>Build a What-If with Ask Tally</strong><span>Describe a life change, review the details, then save an editable personal-budget copy. Your actual plan stays untouched.</span></li></ul>
+ <div class="row phone-notes-bottom"><p class="hint">Find these notes anytime in Settings → Help.</p><button type="button" class="primary" data-phone-notes-close autofocus>Got it</button></div>
+</dialog><!-- /phone-update-only -->
+<dialog id="welcome-screen" aria-labelledby="welcome-heading">
+  <div class="welcome-content">
+    <img class="welcome-icon" src="icon.png?v=3" alt="" width="42" height="42">
+    <p class="welcome-brand" id="welcome-brand">Tally</p>
+    <h1 id="welcome-heading" tabindex="-1" autofocus>What’s your name?</h1>
+    <form id="welcome-profile">
+      <label for="welcome-name">What should the app call you?</label>
+      <input id="welcome-name" name="name" type="text" maxlength="48" autocomplete="given-name" placeholder="Type your name" required>
+      <div class="welcome-actions"><button type="button" id="skip-welcome">Skip</button><button type="submit" class="primary">Continue</button></div>
+    </form>
+    <button type="button" id="finish-welcome" class="primary" hidden>Open budget</button>
+    <p id="welcome-status" role="status"></p>
+  </div>
+</dialog>
+<p id="notice" role="status" hidden></p><script src="model.js?v=life-1"></script><script src="years.js?v=guided-1"></script><script src="browser-budget.js?v=3"></script><script src="tutorial.js?v=phone6"></script><script src="alert-plan.js?v=6"></script><script src="alert-preview.js?v=3"></script><script src="alerts.js?v=9"></script><script src="cloud-core.js?v=4"></script><script src="cloud-merge.js?v=1"></script><script src="cloud-ui.js?v=5"></script><script src="shell-start.js?v=1"></script><script src="ask-scenarios.js?v=1"></script><script src="ask-followup.js?v=1"></script><script src="ask-review.js?v=1"></script><script src="ask-life.js?v=2"></script><script src="ask-tally.js?v=life-2"></script><script src="quickstart-shell.js?v=1"></script><script src="quickstart.js?v=1"></script><script src="quickstart-practice.js?v=1"></script><script src="cash-home.js?v=1"></script><script src="what-if.js?v=life-1"></script><!-- phone-update-only --><script src="phone-release-notes.js?v=1"></script><!-- /phone-update-only --><script src="spending-core.js?v=1"></script><script src="spending-ui.js?v=1"></script><script src="app.js?v=guided-1"></script></body></html>
