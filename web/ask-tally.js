@@ -263,7 +263,8 @@ function mount(node,context){
   if(!endpoint)throw Error();
   const headers={"X-Tally-Device":identifier()};
   if(payload)headers["Content-Type"]="application/json";
-  const r=await fetch(endpoint,{method:payload?"POST":"GET",headers,body:payload?JSON.stringify(payload):undefined,credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout?.(18000)});
+  const r=await fetch(endpoint,{method:payload?"POST":"GET",headers,body:payload?JSON.stringify(payload):undefined,credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout?.(60000)});
+  if(r.headers.get("Tally-Sign-In"))dispatchEvent(new Event("tally-signin"));
   return {response:r,data:await r.json()};
  }
  async function checkUsage(){
@@ -412,7 +413,7 @@ function mount(node,context){
   if(parsed.lifeRequest){
    $("label").textContent="Draft a separate What‑If";
    $("local").textContent=parsed.lifeRequest.type==="auto"?"Ask Tally will identify the scenario.":window.TallyAskLife.spec[parsed.lifeRequest.type].title;
-   $("description").textContent="If sent, only your typed message and scenario type go to Cloudflare. Saved budget entries stay on this device. Review any suggested details before you create a copy.";
+   $("description").textContent="If sent, only your typed message and scenario type go to your Tally server. Saved budget entries stay on this device. Review any suggested details before you create a copy.";
    const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent="Message";dd.textContent=parsed.question;
    $("facts").replaceChildren(dt,dd);
    $("review").hidden=false;buttons();return;
@@ -435,8 +436,8 @@ function mount(node,context){
   }
   $("label").textContent=payload.topic==="help"?"Review your message":"Review the budget summary";
   $("local").textContent=wording[payload.status];
-  $("description").textContent=payload.topic==="help"?"Only the message below is sent to Cloudflare. It won’t include your saved budget.":
-   "Tally interpreted your message as a budget calculation. Only this summary is sent to Cloudflare, not your typed question, names, or full budget.";
+  $("description").textContent=payload.topic==="help"?"Only the message below is sent to your Tally server. It won’t include your saved budget.":
+   "Tally interpreted your message as a budget calculation. Only this summary is sent to your Tally server, not your typed question, names, or full budget.";
   const dl=$("facts");dl.replaceChildren();
   for(const [key,value] of Object.entries(payload.facts)){
    const dt=document.createElement("dt"),dd=document.createElement("dd");
@@ -499,7 +500,7 @@ function mount(node,context){
    if(response.ok&&typeof data.text==="string"&&data.text.trim()){
     pushMessage({who:"assistant",text:data.text,facts:math,target});if(node.isConnected)status.textContent="";
    }else{
-    const message=({device_limit:"You’ve used your seven AI replies for today.",shared_limit:"Tally’s shared daily AI limit is reached.",slow_down:"Too many requests just now. Try again in a minute."})[data.error]||"I couldn’t answer that just now.";
+    const message=({device_limit:"You’ve used your seven AI replies for today.",shared_limit:"Tally’s shared daily AI limit is reached.",slow_down:"Too many requests just now. Try again in a minute.",signin_required:"Sign in again to use Ask Tally’s AI."})[data.error]||"I couldn’t answer that just now.";
     pushMessage({who:"assistant",text:payload.topic==="help"?message:message+" "+wording[payload.status],facts:math,target});if(node.isConnected)status.textContent="";
    }
   }catch{

@@ -2,3 +2,7 @@ node_modules
 data
 .git
 .env
+.env.*
+*.pem
+*.key
+backups

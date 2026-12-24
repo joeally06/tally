@@ -1,11 +1,11 @@
 FROM node:24-alpine
 WORKDIR /app
-COPY package.json ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 COPY backend backend
 COPY server server
 COPY web web
-RUN mkdir /data && chown node:node /data
 USER node
-ENV HOST=0.0.0.0 DATA_DIR=/data
+ENV HOST=0.0.0.0
 EXPOSE 8787
 CMD ["node", "server/server.mjs"]

@@ -27,7 +27,7 @@
   await (await caches.open(stateCache)).put(statePath,new Response(JSON.stringify(s),{headers:{"Content-Type":"application/json"}}));
  }
  async function manifest(){
-  const r=await fetch(manifestURL,{cache:"no-store",credentials:"omit",redirect:"error"});
+  const r=await fetch(manifestURL,{cache:"no-store",credentials:"same-origin",redirect:"error"});
   if(!r.ok||r.redirected)throw Error("Release unavailable.");
   return validRelease(await r.json());
  }
@@ -42,7 +42,7 @@
     // Package the exact document rather than caching markup changed by hosting.
     const res=a.path==="/"
      ?new Response(m.shell,{headers:{"Content-Type":"text/html; charset=utf-8"}})
-     :await fetch(origin+new URL(url).pathname,{cache:"no-store",credentials:"omit",redirect:"error"});
+     :await fetch(origin+new URL(url).pathname,{cache:"no-store",credentials:"same-origin",redirect:"error"});
     if(!res.ok||res.redirected)throw Error("Couldn’t download the complete update.");
     if(await hexDigest(await res.clone().arrayBuffer())!==a.sha256)throw Error("Update files don’t match this release.");
     await temp.put(url,res);

@@ -3,5 +3,10 @@
   "private": true,
   "type": "module",
   "engines": {"node": ">=24"},
-  "scripts": {"start": "node server/server.mjs", "test": "node --test test/selfhost.test.mjs"}
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/server.mjs",
+    "test": "node --test test/selfhost.test.mjs",
+    "test:db": "docker run -d --rm --name tally-test-db -p 127.0.0.1:55432:5432 --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=test postgres:18.7-alpine"
+  },
+  "dependencies": {"postgres": "4.3.0"}
 }

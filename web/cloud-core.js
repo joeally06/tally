@@ -87,8 +87,9 @@ function api(endpoint, fetcher=fetch){
   if(credential)headers.Authorization="Bearer "+credential.token;
   if(data!==undefined)headers["Content-Type"]="application/json";
   let response;
-  try{response=await fetcher(new URL("/v1"+path,origin),{method,mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",headers,body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout?.(12000)});}
+  try{response=await fetcher(new URL("/v1"+path,origin),{method,mode:"cors",credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",headers,body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout?.(12000)});}
   catch{throw Error("Cloud unavailable. Your changes are still saved on this device.");}
+  if(response.headers?.get("Tally-Sign-In")){globalThis.dispatchEvent?.(new Event("tally-signin"));throw Error("Sign in again to sync. Your changes are still saved on this device.");}
   if(!response.ok){
    const error=Error(({401:"Cloud code not accepted. Your local budget is unchanged.",403:"That cloud action is not allowed.",404:"Cloud budget or version not found.",409:"Another device saved a newer version. Check sync again.",413:"This backup is too large for the cloud.",429:"Cloud limit reached. Try again later."})[response.status]||"Cloud unavailable. Your local budget is unchanged.");
    error.status=response.status;

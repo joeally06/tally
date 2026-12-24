@@ -92,7 +92,8 @@
  function bytes(s){return Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(s.length/4)*4,"=")),c=>c.charCodeAt(0));}
  async function call(path,method="GET",body){
   const headers=method==="GET"?{}:{"Authorization":"Bearer "+pref.token,"Content-Type":"application/json"};
-  const res=await fetch(endpoint+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),credentials:"omit",cache:"no-store",keepalive:path==="/test"});
+  const res=await fetch(endpoint+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),credentials:"same-origin",cache:"no-store",keepalive:path==="/test"});
+  if(res.headers.get("Tally-Sign-In")){dispatchEvent(new Event("tally-signin"));throw Error("Sign in again.");}
   if(!res.ok){
    const e=Error("Reminder service unavailable.");
    e.status=res.status;

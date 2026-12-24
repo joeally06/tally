@@ -589,7 +589,7 @@ function connect({read,validate,apply,canChange,isEmpty=()=>false,openSettings=(
     let code=value;
     if(/^https:/i.test(code)){
      const url=new URL(code);
-     if(url.origin!==location.origin&&url.origin!=="https://tally-phone.fluffypike4096.chatgpt.site")throw Error("Use a private Tally invite link.");
+     if(url.origin!==location.origin)throw Error("Use a private Tally invite link.");
      code=new URLSearchParams(url.hash.slice(1)).get("invite")||"";
     }
     await join(code);

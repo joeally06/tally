@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#16334e"><title>Account · Tally</title><link rel="stylesheet" href="/app.css">
+<style>.account{max-width:34rem;margin:0 auto;padding:16px}.account ul{list-style:none;padding:0}.account li{padding:.75rem 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}.account li button{margin:.4rem .4rem 0 0}</style></head>
+<body><main class="account"><p><a href="/">← Back to Tally</a></p><h1>Account</h1><p id="who"></p><button type="button" id="signout">Sign out</button><p id="status" role="status"></p>
+<section id="people" hidden><h2>People</h2><p class="hint">Anyone on this list can sign in with that Google account.</p>
+<form id="add"><label>Google email address<input id="email" type="email" maxlength="254" autocomplete="off" required></label><button type="submit" class="primary">Add person</button></form>
+<ul id="list"></ul></section></main><script src="/account.js"></script></body></html>

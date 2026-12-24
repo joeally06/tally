@@ -4,9 +4,61 @@ services:
     restart: unless-stopped
     environment:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8787}
+      DATABASE_URL: postgres://tally:${TALLY_DB_PASSWORD:?Set TALLY_DB_PASSWORD in .env}@db:5432/tally
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
     ports:
-      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:${TALLY_PORT:-8787}:8787"
+    networks: [default, data]
+    depends_on:
+      db:
+        condition: service_healthy
+  # Only Tally and the backup job can reach the database. It publishes no port.
+  db:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TALLY_DB_PASSWORD: ${TALLY_DB_PASSWORD:?Set TALLY_DB_PASSWORD in .env}
     volumes:
-      - tally-data:/data
+      - tally-pg:/var/lib/postgresql
+      - ./docker/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "tally", "-d", "tally"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  # One dump a day into ./backups, keeping the newest 14.
+  backup:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${TALLY_DB_PASSWORD:?Set TALLY_DB_PASSWORD in .env}
+    volumes:
+      - ./backups:/backups
+      - ./docker/backup.sh:/backup.sh:ro
+    command: ["sh", "/backup.sh"]
+    networks: [data]
+    depends_on:
+      db:
+        condition: service_healthy
+  # Connects the domain to this machine. Start with: docker compose --profile tunnel up -d
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - tally
+networks:
+  data:
+    internal: true
 volumes:
-  tally-data:
+  tally-pg:

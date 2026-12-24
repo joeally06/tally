@@ -1,4 +1,16 @@
-node_modules/
-data/
+# Settings and secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Budget data
+data/
 *.sqlite*
+backups/
+tally-backup*.json
+
+node_modules/
+*.log
+.claude/settings.local.json
