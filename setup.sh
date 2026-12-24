@@ -100,6 +100,25 @@ env_set() {
     mv "$next" "$file"
 }
 
+# google_rejects ID SECRET: succeeds only if Google says they are wrong. It sends
+# a made-up code; Google checks the ID and secret before it looks at the code.
+google_rejects() {
+    local answer
+    # printf is built into bash, so the secret never shows in the process list.
+    answer=$(printf 'grant_type=authorization_code&code=setup-check&redirect_uri=%s&client_id=%s&client_secret=%s' \
+        "${PUBLIC_ORIGIN:-http://localhost:8787}/auth/google/callback" "$1" "$2" |
+        curl -q -s --max-time 10 --data @- https://oauth2.googleapis.com/token) || answer=''
+    case "$answer" in
+        *'"error": "invalid_client"'* | *'"error":"invalid_client"'*)
+            print_error "Google rejects the client ID or secret: $(sed -n 's/.*"error_description": *"\([^"]*\)".*/\1/p' <<<"$answer")"
+            return 0
+            ;;
+        *'"invalid_grant"'*) print_success "Google accepts the client ID and secret" ;;
+        *) print_warning "Could not check the client ID and secret with Google. Carrying on." ;;
+    esac
+    return 1
+}
+
 # ── Cloudflare Tunnel ────────────────────────────────────────
 CF_DIR="$HOME/.cloudflared"
 CF_PREVIOUS='' # an earlier sign-in, set aside while signing in again
@@ -332,6 +351,12 @@ if [[ ${PUBLIC_ORIGIN:-http://localhost:8787} =~ ^http://(localhost|127\.0\.0\.1
     print_warning "The saved address uses port ${BASH_REMATCH[3]:-80}, but TALLY_PORT is $PORT. Enter the settings again."
 fi
 
+if [ -n "$GOOGLE_CLIENT_ID" ] && [ -n "$GOOGLE_CLIENT_SECRET" ] &&
+    google_rejects "$GOOGLE_CLIENT_ID" "$GOOGLE_CLIENT_SECRET"; then
+    GOOGLE_CLIENT_SECRET='' # so the saved settings are not offered for keeping
+    echo "Enter the settings again, with a new client secret from Google Cloud Console."
+fi
+
 REUSE=false
 if [ "$port_matches" = true ] && [ -n "$POSTGRES_PASSWORD" ] && [ -n "$TALLY_DB_PASSWORD" ] && [ -n "$GOOGLE_CLIENT_ID" ] &&
     [ -n "$GOOGLE_CLIENT_SECRET" ] && [ -n "$ADMIN_EMAILS" ]; then
@@ -421,15 +446,19 @@ else
     echo -e "  ${GREEN}${PUBLIC_ORIGIN}/auth/google/callback${NC}"
     echo
     while true; do
-        ask GOOGLE_CLIENT_ID "Google Client ID" "$GOOGLE_CLIENT_ID"
-        [[ $GOOGLE_CLIENT_ID =~ ^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$ ]] && break
-        print_warning "A client ID ends in .apps.googleusercontent.com"
-        GOOGLE_CLIENT_ID=''
-    done
-    while true; do
-        ask_secret GOOGLE_CLIENT_SECRET "Google Client Secret" "$GOOGLE_CLIENT_SECRET"
-        [[ $GOOGLE_CLIENT_SECRET =~ ^[A-Za-z0-9_-]{10,}$ ]] && break
-        print_warning "A client secret is at least 10 letters, digits, - or _"
+        while true; do
+            ask GOOGLE_CLIENT_ID "Google Client ID" "$GOOGLE_CLIENT_ID"
+            [[ $GOOGLE_CLIENT_ID =~ ^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$ ]] && break
+            print_warning "A client ID ends in .apps.googleusercontent.com"
+            GOOGLE_CLIENT_ID=''
+        done
+        while true; do
+            ask_secret GOOGLE_CLIENT_SECRET "Google Client Secret" "$GOOGLE_CLIENT_SECRET"
+            [[ $GOOGLE_CLIENT_SECRET =~ ^[A-Za-z0-9_-]{10,}$ ]] && break
+            print_warning "A client secret is at least 10 letters, digits, - or _"
+            GOOGLE_CLIENT_SECRET=''
+        done
+        google_rejects "$GOOGLE_CLIENT_ID" "$GOOGLE_CLIENT_SECRET" || break
         GOOGLE_CLIENT_SECRET=''
     done
 

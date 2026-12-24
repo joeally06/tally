@@ -15,9 +15,10 @@ On Ubuntu 22.04, 24.04, 26.04 or 26.10, as your normal user:
     cd tally
     bash setup.sh
 
-The script installs Docker if needed, asks for your settings, creates the
-database passwords, starts Tally, checks that it refuses visitors who are not
-signed in, and offers to run the tests. Create the Google OAuth client first
+The script installs Docker if needed, asks for your settings, checks the Google
+client ID and secret with Google, creates the database passwords, starts Tally,
+checks that it refuses visitors who are not signed in, and offers to run the
+tests. Create the Google OAuth client first
 (step 1 below); the script shows the redirect URI to add.
 
 It asks how you will open Tally. Google refuses addresses such as
