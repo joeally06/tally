@@ -81,7 +81,7 @@ async function open(envelope,c,revision){
 }
 function api(endpoint, fetcher=fetch){
  const origin=new URL(endpoint);
- if(origin.protocol!=="https:"||origin.pathname!=="/"||origin.search||origin.hash||origin.username||origin.password)throw Error("Cloud service isn’t configured.");
+ if((origin.protocol!=="https:"&&!(origin.protocol==="http:"&&["localhost","127.0.0.1"].includes(origin.hostname)))||origin.pathname!=="/"||origin.search||origin.hash||origin.username||origin.password)throw Error("Cloud service isn’t configured.");
  return async (path,{method="GET",credential,data}={})=>{
   const headers={};
   if(credential)headers.Authorization="Bearer "+credential.token;

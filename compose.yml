@@ -1,0 +1,12 @@
+services:
+  tally:
+    build: .
+    restart: unless-stopped
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8787}
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - tally-data:/data
+volumes:
+  tally-data:

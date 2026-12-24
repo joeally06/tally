@@ -178,7 +178,7 @@ function mount(node,context){
  let endpoint;
  try{
   const origin=new URL(document.querySelector('meta[name="tally-cloud-api"]').content);
-  if(origin.protocol==="https:"&&origin.pathname==="/"&&!origin.search&&!origin.hash&&!origin.username&&!origin.password)endpoint=new URL("/ask-tally",origin);
+  if((origin.protocol==="https:"||(origin.protocol==="http:"&&["localhost","127.0.0.1"].includes(origin.hostname)))&&origin.pathname==="/"&&!origin.search&&!origin.hash&&!origin.username&&!origin.password)endpoint=new URL("/ask-tally",origin);
  }catch{}
  function bubble(message,parent=thread){
   const entry=document.createElement("article");entry.className="ask-bubble "+(message.who==="user"?"ask-bubble-user":"ask-bubble-assistant");
