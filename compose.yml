@@ -52,7 +52,8 @@ services:
     image: cloudflare/cloudflared:2026.12.2
     profiles: [tunnel]
     restart: unless-stopped
-    command: tunnel --no-autoupdate run
+    # --url serves a tunnel made by setup.sh; a dashboard tunnel's own routes replace it.
+    command: tunnel --no-autoupdate run --url http://tally:8787
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
     depends_on:

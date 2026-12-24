@@ -25,8 +25,8 @@ It asks how you will open Tally. Google refuses addresses such as
 
 - **Local test:** on your PC, run `ssh -L 8787:localhost:8787 you@server`, leave
   it open and browse to <http://localhost:8787>. Stop any Tally on the PC first.
-- **Your domain:** have the Cloudflare tunnel token ready, and add the route
-  from [step 4 below](#put-it-online-with-cloudflare-tunnel).
+- **Your domain:** the script can
+  [create the Cloudflare tunnel](#put-it-online-with-cloudflare-tunnel) for you.
 
 To update, run `git pull && bash setup.sh` and keep your settings. The script
 does not add you to the `docker` group, so use `sudo docker compose ...` for the
@@ -82,6 +82,15 @@ on the same sign-in screen.
 
 The domain must be on Cloudflare. No Cloudflare Access application is needed:
 Tally does its own sign-in, so finish the setup above **before** adding the route.
+
+On Ubuntu, `bash setup.sh` does this: choose your domain, then **Create it for
+me**. Open the link it shows on any device, sign in to Cloudflare and pick your
+domain. The script creates the tunnel and the DNS record and saves the token. It
+asks before replacing an existing DNS record and never deletes a tunnel. The
+sign-in stays in `~/.cloudflared/cert.pem`; it can manage every tunnel in your
+account, and Tally does not need it to run.
+
+To do it by hand instead:
 
 1. Add your domain's redirect URI to the Google client (step 1 above).
 2. In the dashboard, **Networking > Tunnels:** create a tunnel and copy its token.

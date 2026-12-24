@@ -14,7 +14,7 @@ MAGENTA='\033[0;35m'
 BOLD='\033[1m'
 NC='\033[0m'
 
-TOTAL_STEPS=8
+TOTAL_STEPS=9
 RULE='━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
 
 print_header() { echo; echo -e "${CYAN}${RULE}${NC}"; echo -e "${CYAN}$1${NC}"; echo -e "${CYAN}${RULE}${NC}"; echo; }
@@ -100,9 +100,111 @@ env_set() {
     mv "$next" "$file"
 }
 
+# ── Cloudflare Tunnel ────────────────────────────────────────
+CF_DIR="$HOME/.cloudflared"
+CF_PREVIOUS='' # an earlier sign-in, set aside while signing in again
+
+# The cloudflared image named in compose.yml, run as you, with your sign-in.
+cf() {
+    "${DOCKER[@]}" run --rm --user "$(id -u):$(id -g)" -e HOME=/cf -v "$CF_DIR:/cf/.cloudflared" \
+        "$CF_IMAGE" tunnel "$@" </dev/null
+}
+
+cloudflare_sign_in() {
+    local line
+    [ -d "$CF_DIR" ] || mkdir -m 700 "$CF_DIR"
+    [ -w "$CF_DIR" ] || die "$CF_DIR is not writable by you."
+    if [ -s "$CF_DIR/cert.pem" ]; then
+        print_warning "A Cloudflare sign-in is already on this server."
+        confirm "Use it?" && return 0
+        CF_PREVIOUS="$CF_DIR/cert.pem.backup-$(date +%Y%m%d_%H%M%S)"
+        mv "$CF_DIR/cert.pem" "$CF_PREVIOUS"
+        print_info "The old sign-in is kept as $CF_PREVIOUS"
+    fi
+    echo "A link appears below. Open it in a browser on any device, sign in to"
+    echo "Cloudflare, choose the domain that $1 belongs to, and authorize."
+    echo "This screen continues by itself."
+    echo
+    read -r -p "Press Enter to get the link..." line || no_input
+    cf login 2>&1 | while IFS= read -r line; do
+        if [[ $line == *https://* ]]; then echo -e "${GREEN}${line}${NC}"; else echo "$line"; fi
+    done || true
+    [ -s "$CF_DIR/cert.pem" ] || die "The Cloudflare sign-in did not finish. Run setup.sh again to retry."
+    print_success "Signed in to Cloudflare"
+}
+
+# Lines of "ID NAME" for the tunnels a list command shows.
+tunnels() {
+    cf list "$@" | awk '$1 ~ /^[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+$/ && $2 ~ /^tally-/ { print $1, $2 }'
+}
+
+# Creates (or reuses) a tunnel for DOMAIN and sets TUNNEL_TOKEN.
+create_tunnel() {
+    local domain="$1" list found=() entry id='' name out token
+
+    cloudflare_sign_in "$domain"
+
+    print_step "Looking for Tally tunnels..."
+    list=$(tunnels --name-prefix tally-) || die "Cloudflare did not list your tunnels. Run setup.sh again and sign in anew."
+    [ -z "$list" ] || mapfile -t found <<<"$list"
+    if [ ${#found[@]} -gt 0 ]; then
+        echo "Only reuse a tunnel made for this server. Two servers on one tunnel would"
+        echo "share your visitors between two different databases."
+        for entry in "${found[@]}"; do
+            if confirm "Reuse the tunnel ${entry#* }?"; then id=${entry%% *}; break; fi
+        done
+    fi
+    if [ -z "$id" ]; then
+        name="tally-$(date +%s)"
+        print_step "Creating the tunnel $name..."
+        cf create "$name" >/dev/null || die "Cloudflare did not create the tunnel."
+        entry=$(tunnels --name "$name") || die "Cloudflare did not list your tunnels. Run setup.sh again."
+        id=${entry%% *}
+        [ -n "$id" ] || die "The new tunnel $name is not listed. Run setup.sh again."
+        print_success "Tunnel created"
+    fi
+
+    print_step "Pointing $domain at the tunnel..."
+    if ! out=$(cf route dns "$id" "$domain" 2>&1); then
+        echo "$out"
+        [[ $out == *"already exists with that host"* ]] || die "Cloudflare did not create the DNS record."
+        print_warning "$domain already has a DNS record."
+        echo "Replacing it points $domain away from whatever uses it now."
+        echo "Answer n if you chose a different domain when you signed in to Cloudflare."
+        confirm "Replace it?" || die "The DNS record was left as it is. Choose another domain, or replace it next time."
+        out=$(cf route dns --overwrite-dns "$id" "$domain" 2>&1) || { echo "$out"; die "Cloudflare did not replace the DNS record."; }
+    fi
+    # Signing in for the wrong domain makes a record such as tally.example.com.other.com.
+    if [[ $out != *"CNAME $domain which will route"* && $out != *" $domain is already configured"* &&
+        $out != *" $domain updated to route"* ]]; then
+        echo "$out"
+        print_error "Cloudflare did not confirm a record named exactly $domain."
+        die "If the line above names a longer address, delete that record under DNS in the dashboard. Then run setup.sh again, answer n to 'Use it?' and choose the right domain."
+    fi
+    print_success "DNS record set for $domain"
+
+    token=$(cf token "$id" | tr -d '\r' | tail -n 1) || die "Cloudflare did not give the tunnel token."
+    [[ $token =~ ^[A-Za-z0-9+/=_-]{20,}$ ]] || die "Cloudflare did not give the tunnel token."
+    TUNNEL_TOKEN=$token
+}
+
+paste_token() {
+    local token
+    echo "In the Cloudflare dashboard: Networking > Tunnels, create a tunnel and copy its token."
+    while true; do
+        ask_secret token "Tunnel token"
+        token=${token##* } # accepts the whole command the dashboard shows
+        [[ $token =~ ^[A-Za-z0-9+/=_-]{20,}$ ]] && break
+        print_warning "That does not look like a tunnel token."
+    done
+    TUNNEL_TOKEN=$token
+}
+
 TEST_NAME="tally-setup-test-$$"
 TESTING=false
 cleanup() {
+    # Put the earlier sign-in back if no new one arrived, also after Ctrl+C.
+    if [ -n "$CF_PREVIOUS" ] && [ ! -s "$CF_DIR/cert.pem" ]; then mv "$CF_PREVIOUS" "$CF_DIR/cert.pem"; fi
     rm -f .env.tmp-*
     if [ "$TESTING" = true ]; then
         "${DOCKER[@]}" rm -f "$TEST_NAME" >/dev/null 2>&1 || true
@@ -251,7 +353,7 @@ else
     echo
     echo "  2) Your domain, through Cloudflare Tunnel"
     echo "     - Works on phones and for family"
-    echo "     - Needs a domain on Cloudflare and a tunnel token"
+    echo "     - Needs a domain on Cloudflare; this script can create the tunnel"
     echo
     echo "Google sign-in refuses addresses such as http://192.168.1.20:8787, so this"
     echo "server's IP address cannot be used."
@@ -283,15 +385,14 @@ else
             print_warning "Enter a domain name only, with no path or port."
         done
         PUBLIC_ORIGIN="https://$DOMAIN"
-        echo
-        echo "In the Cloudflare dashboard: Networking > Tunnels, create a tunnel and copy its token."
-        while true; do
-            ask_secret token "Tunnel token" "$TUNNEL_TOKEN"
-            token=${token##* } # accepts the whole command the dashboard shows
-            [[ $token =~ ^[A-Za-z0-9+/=_-]{20,}$ ]] && break
-            print_warning "That does not look like a tunnel token."
-        done
-        TUNNEL_TOKEN=$token
+        if [ -n "$TUNNEL_TOKEN" ]; then
+            if [ -n "$current_domain" ] && [ "$DOMAIN" != "$current_domain" ]; then
+                print_info "The domain changed, so the tunnel is set up again."
+                TUNNEL_TOKEN=''
+            else
+                confirm "Keep the current Cloudflare tunnel?" || TUNNEL_TOKEN=''
+            fi
+        fi
     fi
     print_success "Tally's address: $PUBLIC_ORIGIN"
 
@@ -384,7 +485,10 @@ else
     echo -e "  ${BOLD}Admins:${NC}         $ADMIN_EMAILS"
     echo -e "  ${BOLD}Client ID:${NC}      $(mask_secret "$GOOGLE_CLIENT_ID")"
     echo -e "  ${BOLD}Client Secret:${NC}  $(mask_secret "$GOOGLE_CLIENT_SECRET")"
-    [ "$ACCESS" = 2 ] && echo -e "  ${BOLD}Tunnel token:${NC}   $(mask_secret "$TUNNEL_TOKEN")"
+    if [ "$ACCESS" = 2 ]; then
+        if [ -n "$TUNNEL_TOKEN" ]; then tunnel_state="keep the current one"; else tunnel_state="set up next"; fi
+        echo -e "  ${BOLD}Tunnel:${NC}         $tunnel_state"
+    fi
     echo -e "  ${BOLD}Ollama:${NC}         ${OLLAMA_URL:-off} ${OLLAMA_MODEL}"
     echo
     confirm "Save these settings?" || { print_warning "Nothing was saved."; exit 0; }
@@ -408,6 +512,39 @@ else
     print_success "Settings saved in .env"
 fi
 
+# ── 6. Cloudflare Tunnel ─────────────────────────────────────
+signed_in=false
+if [[ $PUBLIC_ORIGIN == https://* ]] && [ -z "$TUNNEL_TOKEN" ]; then
+    show_progress 6 "Cloudflare Tunnel"
+    domain=${PUBLIC_ORIGIN#https://}
+    echo "A tunnel connects $domain to this server without opening ports on your router."
+    echo "$domain must be on a domain in your Cloudflare account."
+    echo
+    if confirm "Set up Cloudflare Tunnel now?"; then
+        echo "  1) Create it for me (you sign in to Cloudflare)"
+        echo "  2) I already have a tunnel token from the dashboard"
+        while true; do
+            ask METHOD "Choose 1 or 2" 1
+            case "$METHOD" in
+                1 | 2) break ;;
+                *) print_warning "Please choose 1 or 2" ;;
+            esac
+        done
+        if [ "$METHOD" = 1 ]; then
+            CF_IMAGE=$(sed -n 's|^ *image: *\(cloudflare/cloudflared:[^ ]*\).*|\1|p' compose.yml | tr -d '\r')
+            [ -n "$CF_IMAGE" ] || die "compose.yml does not name a cloudflared image."
+            create_tunnel "$domain"
+            signed_in=true
+        else
+            paste_token
+        fi
+        env_set .env TUNNEL_TOKEN "$TUNNEL_TOKEN"
+        print_success "Tunnel token saved in .env"
+    else
+        print_info "Skipped. Run setup.sh again to set it up. Until then something else must serve $PUBLIC_ORIGIN."
+    fi
+fi
+
 # The tunnel runs only for a domain that has a token. Otherwise an https
 # address is served by something of your own.
 TUNNEL=false
@@ -417,8 +554,8 @@ if [[ $PUBLIC_ORIGIN == https://* ]] && [ -n "$TUNNEL_TOKEN" ]; then
     profile=(--profile tunnel)
 fi
 
-# ── 6. Start ─────────────────────────────────────────────────
-show_progress 6 "Start Tally"
+# ── 7. Start ─────────────────────────────────────────────────
+show_progress 7 "Start Tally"
 
 if [ -z "$(compose ps --status running -q tally)" ] && (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
     print_error "Port $PORT is already in use by something else."
@@ -433,8 +570,8 @@ if ! compose "${profile[@]}" up -d --build; then
     die "Tally did not start. The messages above say why."
 fi
 
-# ── 7. Check ─────────────────────────────────────────────────
-show_progress 7 "Check"
+# ── 8. Check ─────────────────────────────────────────────────
+show_progress 8 "Check"
 
 # request PATH FORMAT: what curl reports about one unsigned request.
 request() { curl -s --noproxy '*' --max-time 5 -o /dev/null -w "$2" "http://127.0.0.1:$PORT$1" || true; }
@@ -472,13 +609,30 @@ if [ "$TUNNEL" = true ]; then
     done
     if [ "$connected" != true ]; then
         compose --profile tunnel logs --tail 15 cloudflared || true
-        die "The tunnel did not connect. Run setup.sh again, answer n to 'Keep these settings?' and paste the token."
+        die "The tunnel did not connect. Run setup.sh again, answer n to 'Keep these settings?' and to 'Keep the current Cloudflare tunnel?'."
     fi
     print_success "Tunnel connected"
+
+    print_step "Checking $PUBLIC_ORIGIN/signin from here..."
+    public=false
+    for ((i = 0; i < 12; i++)); do
+        if [ "$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$PUBLIC_ORIGIN/signin" || true)" = 200 ]; then
+            public=true
+            break
+        fi
+        sleep 5
+    done
+    if [ "$public" = true ]; then
+        print_success "$PUBLIC_ORIGIN answers"
+    else
+        print_warning "$PUBLIC_ORIGIN does not answer yet. A new DNS record can take a few minutes."
+        echo "  If you made the tunnel in the dashboard, give it a published application route"
+        echo "  from ${PUBLIC_ORIGIN#https://} to http://tally:8787"
+    fi
 fi
 
-# ── 8. Tests ─────────────────────────────────────────────────
-show_progress 8 "Automated tests (optional)"
+# ── 9. Tests ─────────────────────────────────────────────────
+show_progress 9 "Automated tests (optional)"
 
 tests_failed=false
 echo "Runs the server tests in throwaway containers, away from your data."
@@ -519,10 +673,8 @@ compose_command="${DOCKER[*]} compose"
 [ "$TUNNEL" = true ] && compose_command+=" --profile tunnel"
 
 if [ "$TUNNEL" = true ]; then
-    echo "1. On the Cloudflare tunnel, add a published application route from"
-    echo "   ${PUBLIC_ORIGIN#https://} to http://tally:8787"
-    echo "2. Google redirect URI: $PUBLIC_ORIGIN/auth/google/callback"
-    echo "3. Open $PUBLIC_ORIGIN"
+    echo "1. Google redirect URI: $PUBLIC_ORIGIN/auth/google/callback"
+    echo "2. Open $PUBLIC_ORIGIN"
 elif [[ $PUBLIC_ORIGIN == http://* ]]; then
     address=$(hostname -I 2>/dev/null | awk '{print $1}') || true
     echo "1. Google redirect URI: $PUBLIC_ORIGIN/auth/google/callback"
@@ -539,6 +691,11 @@ echo "  Logs:    $compose_command logs -f tally"
 echo "  Stop:    $compose_command stop"
 echo "  Update:  git pull && bash setup.sh"
 echo "Backups are written to $PWD/backups. Copy them somewhere else too."
+if [ "$signed_in" = true ]; then
+    echo
+    echo "Your Cloudflare sign-in is in $CF_DIR/cert.pem. It can manage every tunnel in"
+    echo "your account. Tally does not use it to run, so you may delete that file."
+fi
 echo
 
 [ "$tests_failed" = false ] || die "Tally is running, but the tests failed."

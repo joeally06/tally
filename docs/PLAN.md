@@ -8,7 +8,8 @@
   needs a session, apart from the sign-in page and its files.
 - Ask Tally's AI answers come from an Ollama server.
 - Daily database dumps with a tested restore.
-- `setup.sh` installs, starts and checks all of it on Ubuntu.
+- `setup.sh` installs, starts and checks all of it on Ubuntu, and can create the
+  Cloudflare tunnel.
 - Rate limits are in memory, with chosen numbers. The originals are unknown.
 - The old SQLite database (`data/`, or the `tally-data` volume) is no longer
   read. It held no records when this changed.
