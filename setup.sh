@@ -119,6 +119,102 @@ google_rejects() {
     return 1
 }
 
+# ── Ollama ───────────────────────────────────────────────────
+# Model names on an Ollama server, one per line. Fails if nothing like Ollama answers.
+ollama_models() {
+    local reply
+    reply=$(curl -q -fsS --max-time 5 "$1/api/tags" 2>/dev/null) || return 1
+    [[ $reply == *'"models"'* ]] || return 1
+    # Only plain model names get through, so nothing else reaches the screen or .env.
+    grep -o '"name": *"[^"]*"' <<<"$reply" | sed 's/^"name": *"//; s/"$//' |
+        grep -E '^[A-Za-z0-9._:/-]+$' || true
+}
+
+# Succeeds only if the server says the model cannot chat, such as an embedding model.
+ollama_cannot_chat() {
+    local reply list
+    reply=$(curl -q -fsS --max-time 10 --data "{\"model\":\"$2\"}" "$1/api/show" 2>/dev/null) || return 1
+    list=$(grep -o '"capabilities": *\[[^]]*\]' <<<"$reply") || return 1
+    [[ $list != *'"completion"'* ]]
+}
+
+# Sets OLLAMA_MODEL from a numbered list. Fails if none of the models can chat.
+pick_ollama_model() {
+    local models=() wanted default=1 number i note rejected=' ' refused=0
+    mapfile -t models <<<"$1"
+    # The saved model wins over the usual one.
+    for wanted in llama3.1:8b "$OLLAMA_MODEL"; do
+        [ -n "$wanted" ] || continue
+        [[ $wanted == *:* ]] || wanted+=":latest"
+        for i in "${!models[@]}"; do
+            [ "${models[i]}" != "$wanted" ] || default=$((i + 1))
+        done
+    done
+    print_success "Ollama answers. Its models:"
+    for i in "${!models[@]}"; do
+        note=''
+        [[ ${models[i]} != *[:-]cloud ]] || note=" (runs in Ollama's cloud, not on your server)"
+        echo "  $((i + 1))) ${models[i]}$note"
+    done
+    while ((refused < ${#models[@]})); do
+        ask number "Choose a model (1-${#models[@]})" "$default"
+        if ! [[ $number =~ ^[1-9][0-9]{0,3}$ ]] || ((number > ${#models[@]})); then
+            print_warning "Please choose a number from 1 to ${#models[@]}"
+        elif ollama_cannot_chat "$OLLAMA_URL" "${models[number - 1]}"; then
+            print_warning "${models[number - 1]} cannot chat. Choose another."
+            [[ $rejected == *" $number "* ]] || { rejected+="$number "; refused=$((refused + 1)); }
+        else
+            OLLAMA_MODEL=${models[number - 1]}
+            print_success "Ask Tally will use $OLLAMA_MODEL"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Sets OLLAMA_URL and OLLAMA_MODEL: asks for the server, connects, then picks a model.
+choose_ollama() {
+    local list
+    while true; do
+        ask OLLAMA_URL "Ollama server address (such as 192.168.1.50)" "$OLLAMA_URL"
+        OLLAMA_URL=${OLLAMA_URL%/}
+        [[ $OLLAMA_URL == *://* ]] || { [[ $OLLAMA_URL == *:* ]] || OLLAMA_URL+=":11434"; OLLAMA_URL="http://$OLLAMA_URL"; }
+        if ! [[ $OLLAMA_URL =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+            print_warning "Enter a host name or IP address, optionally with a port."
+        elif [[ $OLLAMA_URL =~ ^https?://(localhost|127\.|0\.0\.0\.0) ]]; then
+            print_warning "Tally runs in a container, where localhost is the container itself."
+            echo "  Use the server's network address. Ollama must listen on it (OLLAMA_HOST=0.0.0.0)."
+        else
+            print_step "Connecting to $OLLAMA_URL..."
+            if ! list=$(ollama_models "$OLLAMA_URL"); then
+                print_warning "No answer from $OLLAMA_URL."
+            elif [ -z "$list" ]; then
+                print_warning "Ollama answers but has no models. On that server: ollama pull llama3.1:8b"
+            elif pick_ollama_model "$list"; then
+                return 0
+            else
+                print_warning "None of these models can chat. On that server: ollama pull llama3.1:8b"
+            fi
+            if confirm "Try again or change the address?"; then continue; fi
+            break
+        fi
+        OLLAMA_URL=''
+    done
+    # Setup still works while the server is off: type the name instead.
+    while true; do
+        ask OLLAMA_MODEL "Model" "${OLLAMA_MODEL:-llama3.1:8b}"
+        if ! [[ $OLLAMA_MODEL =~ ^[A-Za-z0-9._:/-]+$ ]]; then
+            print_warning "That is not a model name."
+        elif ollama_cannot_chat "$OLLAMA_URL" "$OLLAMA_MODEL"; then
+            print_warning "$OLLAMA_MODEL cannot chat. Choose another."
+        else
+            break
+        fi
+        OLLAMA_MODEL=''
+    done
+    print_warning "Ask Tally's AI stays unavailable until $OLLAMA_URL answers and has $OLLAMA_MODEL."
+}
+
 # ── Cloudflare Tunnel ────────────────────────────────────────
 CF_DIR="$HOME/.cloudflared"
 CF_PREVIOUS='' # an earlier sign-in, set aside while signing in again
@@ -470,38 +566,7 @@ else
         confirm "Use an Ollama server for Ask Tally's AI?" && want_ollama=true
     fi
     if [ "$want_ollama" = true ]; then
-        while true; do
-            ask OLLAMA_URL "Ollama server address (such as 192.168.1.50)" "$OLLAMA_URL"
-            OLLAMA_URL=${OLLAMA_URL%/}
-            [[ $OLLAMA_URL == *://* ]] || { [[ $OLLAMA_URL == *:* ]] || OLLAMA_URL+=":11434"; OLLAMA_URL="http://$OLLAMA_URL"; }
-            if ! [[ $OLLAMA_URL =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
-                print_warning "Enter a host name or IP address, optionally with a port."
-            elif [[ $OLLAMA_URL =~ ^https?://(localhost|127\.|0\.0\.0\.0) ]]; then
-                print_warning "Tally runs in a container, where localhost is the container itself."
-                echo "  Use the server's network address. Ollama must listen on it (OLLAMA_HOST=0.0.0.0)."
-            else
-                break
-            fi
-            OLLAMA_URL=''
-        done
-        while true; do
-            ask OLLAMA_MODEL "Model" "${OLLAMA_MODEL:-llama3.1:8b}"
-            [[ $OLLAMA_MODEL =~ ^[A-Za-z0-9._:/-]+$ ]] && break
-            print_warning "That is not a model name."
-            OLLAMA_MODEL=''
-        done
-        print_step "Checking $OLLAMA_URL..."
-        if tags=$(curl -fsS --max-time 5 "$OLLAMA_URL/api/tags" 2>/dev/null); then
-            wanted=$OLLAMA_MODEL
-            [[ $wanted == *:* ]] || wanted+=":latest"
-            if [[ $tags == *"\"$wanted\""* ]]; then
-                print_success "Ollama answers and has $OLLAMA_MODEL"
-            else
-                print_warning "Ollama answers but does not list $OLLAMA_MODEL. On that server: ollama pull $OLLAMA_MODEL"
-            fi
-        else
-            print_warning "No answer from $OLLAMA_URL. Ask Tally's AI stays unavailable until it answers."
-        fi
+        choose_ollama
     else
         OLLAMA_URL=''
         OLLAMA_MODEL=''

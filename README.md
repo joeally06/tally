@@ -21,6 +21,10 @@ checks that it refuses visitors who are not signed in, and offers to run the
 tests. Create the Google OAuth client first
 (step 1 below); the script shows the redirect URI to add.
 
+For Ask Tally's AI it asks for your Ollama server's address, connects to it, and
+lets you pick one of its models from a numbered list. To change the model later,
+run it again, answer `n` to `Keep these settings?` and press Enter to keep the rest.
+
 It asks how you will open Tally. Google refuses addresses such as
 `http://192.168.1.20:8787`, so choose one of:
 
