@@ -45,9 +45,9 @@ const slides=[
  {tab:"Settings",title:"Keep the app as simple as you want",lead:"You can change what you see without changing or deleting your budget entries.",
   steps:[
     ["Customize Appearance","Change the theme, color, layout, and what opens in Cash Flows. Preview dashboard changes before you save."],
-    ["Reorder or hide","Use Main tabs to reorder sections and Dashboard display to show, hide, or move cards. On iPhone, extra sections are under More and Settings stays at the top."],
+    ["Find your way","Home, Bills & pay, Goals & debt and Reports are the four tabs. Use Dashboard display to show, hide, or move cards, and Settings stays at the top."],
     ["Edit your own labels","Use Categories & income for custom names and pay schedules. Undo and Redo in the top bar work on saved edits in the current year during this session."],
-  ],demo:[["Theme","System or dark"],["Main tabs","Show what you use"],["On launch","Current budget period"]]},
+  ],demo:[["Theme","System or dark"],["Cards","Show what you use"],["On launch","Current budget period"]]},
  {tab:"Years & Backups",title:"Keep budgets safe year to year",lead:"Each budget year is separate. Moving to a new one doesn’t erase the old one.",
   steps:[
     ["Start the next year","Use the year picker to start blank or copy recurring defaults. You can switch back to the prior year anytime."],

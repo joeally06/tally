@@ -210,92 +210,16 @@ function setupWelcome(after){
 }
 const viewKey="lewis-budget-view-v1"+(isScenario?":what-if:"+scenarioId:sharedPersonal?":shared-personal":householdBudget?":household":""), mainNav=document.querySelector("nav[aria-label='Budget sections']");
 const mainButtons=new Map([...mainNav.querySelectorAll("[data-tab]")].map(button=>[button.dataset.tab,button]));
-function ensureVisibleTab(){
- const ids=Y.visibleTabs(book.appearance);
- if(!ids.includes(tab))tab=ids[0];
-}
-const moreButton=$("#budget-more"),moreSheet=$("#budget-more-sheet"),moreBackdrop=$("#budget-more-backdrop"),moreTabs=$("#budget-more-tabs"),moreHandle=moreSheet.querySelector(".budget-more-handle");
-let moreDrag=null;
-const primaryDefaults=["plan","overview","goals"], defaultTabOrder=Object.keys(Y.mainTabs);
+// Four tabs; two of them hold two screens each.
+const sections={overview:[["overview","Bills & pay"],["expenses","One-time costs"]],goals:[["goals","Goals"],["debt","Debt"]]};
+const navTab=id=>Object.keys(sections).find(key=>sections[key].some(([x])=>x===id))||id;
+const sectionSwitch=id=>{
+ const list=sections[navTab(id)];
+ return list?'<div class="section-switch" role="group" aria-label="Section">'+list.map(([x,name])=>
+  '<button type="button" data-section="'+x+'" aria-pressed="'+String(x===id)+'">'+esc(name)+'</button>').join("")+'</div>':"";
+};
 const compactNav=matchMedia("(max-width:600px)");
-const overflowIcon=id=>mainButtons.get(id).querySelector("span").textContent;
-const navDescriptions={plan:"What comes in, what’s due, and what’s left",analysis:"Upcoming bills and cash flow checks",overview:"Edit income, bills, spending, and overrides",debt:"Payoff schedules and what-if",expenses:"One-time and temporary charges",goals:"Savings goals and progress"};
-function phoneTabs(appearance){
- const ids=Y.visibleTabs(appearance);
- const defaults=appearance.tabOrder.every((id,i)=>id===defaultTabOrder[i]);
- const ordered=defaults?[...primaryDefaults.filter(id=>ids.includes(id)),...ids.filter(id=>!primaryDefaults.includes(id))]:ids;
- return [ordered.slice(0,3),ordered.slice(3)];
-}
-function resetMoreDrag(){
- const id=moreDrag?.id;
- moreDrag=null;
- moreSheet.removeAttribute("data-dragging");
- moreSheet.style.removeProperty("--more-carry");
- if(id!=null&&moreHandle?.hasPointerCapture?.(id))try{moreHandle.releasePointerCapture(id);}catch{}
-}
-function closeMore(restore=false){
- resetMoreDrag();
- if(moreSheet.hidden)return;
- moreSheet.hidden=moreBackdrop.hidden=true;
- moreButton.setAttribute("aria-expanded","false");
- if(restore&&!moreButton.hidden)moreButton.focus();
-}
-function moreSelection(){
- const active=[...moreTabs.querySelectorAll("[data-more-target]")];
- for(const b of active){
-  if(b.dataset.moreTarget===tab)b.setAttribute("aria-current","page");
-  else b.removeAttribute("aria-current");
- }
- if(active.some(b=>b.dataset.moreTarget===tab))moreButton.setAttribute("aria-current","page");
- else moreButton.removeAttribute("aria-current");
-}
-function refreshNavigation(){
- const {tabOrder,hiddenTabs}=book.appearance,[primary,extra]=phoneTabs(book.appearance);
- const before=[...mainNav.querySelectorAll("[data-tab]")].map(b=>b.dataset.tab);
- if(tabOrder.some((id,i)=>before[i]!==id))for(const id of tabOrder)mainNav.insertBefore(mainButtons.get(id),moreButton);
- for(const [id,b] of mainButtons){
-  b.hidden=hiddenTabs.includes(id);
-  b.dataset.phoneGroup=primary.includes(id)?"primary":"extra";
-  b.style.setProperty("--phone-order",String(primary.indexOf(id)));
- }
- moreTabs.innerHTML=extra.map(id=>'<button type="button" data-more-target="'+id+'"><span aria-hidden="true" class="budget-more-icon">'+overflowIcon(id)+'</span><span class="budget-more-label"><strong>'+Y.mainTabs[id]+'</strong><small>'+navDescriptions[id]+'</small></span><span aria-hidden="true" class="budget-more-arrow">›</span></button>').join("");
- if(!extra.length)closeMore();
- moreButton.hidden=!extra.length;
- moreSelection();
-}
-moreButton.addEventListener("click",()=>{
- if(!moreSheet.hidden){closeMore(true);return;}
- moreSheet.hidden=moreBackdrop.hidden=false;
- moreSheet.scrollTop=0;
- moreButton.setAttribute("aria-expanded","true");
- $("#budget-more-close").focus({preventScroll:true});
-});
-moreHandle?.addEventListener("pointerdown",e=>{
- if(!compactNav.matches||moreSheet.hidden||moreDrag||e.isPrimary===false||(e.pointerType==="mouse"&&e.button!==0))return;
- moreDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
- moreSheet.setAttribute("data-dragging","");
- try{moreHandle.setPointerCapture?.(e.pointerId);}catch{}
-});
-moreHandle?.addEventListener("pointermove",e=>{
- if(moreDrag?.id!==e.pointerId)return;
- const dy=e.clientY-moreDrag.y,dx=e.clientX-moreDrag.x;
- const drop=dy>0&&Math.abs(dx)<dy*1.35?Math.min(dy,moreSheet.offsetHeight||240):0;
- moreSheet.style.setProperty("--more-carry",drop+"px");
-});
-moreHandle?.addEventListener("pointerup",e=>{
- if(moreDrag?.id!==e.pointerId)return;
- const dy=e.clientY-moreDrag.y,dx=e.clientX-moreDrag.x;
- if(dy>=52&&Math.abs(dx)<dy*.85)closeMore(true);else resetMoreDrag();
-});
-for(const type of ["pointercancel","lostpointercapture"])moreHandle?.addEventListener(type,e=>{
- if(moreDrag?.id===e.pointerId)resetMoreDrag();
-});
-$("#budget-more-close").addEventListener("click",()=>closeMore(true));
-moreBackdrop.addEventListener("click",()=>closeMore(true));
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!moreSheet.hidden){e.preventDefault();closeMore(true);}});
-compactNav.addEventListener("change",e=>{
- if(!e.matches)closeMore();
- ensureVisibleTab();refreshNavigation();
+compactNav.addEventListener("change",()=>{
  if(["plan","overview"].includes(tab))refreshBudgetView();
 });
 function rememberView(){
@@ -306,7 +230,7 @@ function chooseOpeningView(){
   try{
    const saved=JSON.parse(localStorage.getItem(viewKey)||"null"),count=M.periodCount(state);
    if(saved?.year===book.active&&Object.hasOwn(Y.mainTabs,saved.tab)){
-    tab=saved.tab;ensureVisibleTab();
+    tab=saved.tab;
     watchMode=saved.watchMode==="week"?"week":"single";
     upcomingDays=saved.upcomingDays===30?30:14;
     cashPane=Object.hasOwn(cashPanes,saved.cashPane)?saved.cashPane:"summary";
@@ -325,7 +249,6 @@ function chooseOpeningView(){
  rangeAnchor=i===null?0:weekly?Math.floor(i/2):i;
  weekOffset=weekly&&i!==null?i%2:0;
  which=i===null?"annual":(weekly?"week-":"single-")+i;
- ensureVisibleTab();
 }
 const frequencyDialog=$("#frequency-dialog"), frequencyForm=$("#frequency-form");
 const cadenceChoice=frequencyForm.elements.cadence, amountChoice=frequencyForm.elements.amounts;
@@ -516,7 +439,7 @@ function commit(next,msg,resetYears=[],fromCloud=false){
  try{storeBook(next,{fromCloud});}catch{feedback("Could not save in this browser. Your previous saved years are unchanged.");return false;}
  for(const y of resetYears)editHistory.delete(y);
  book=next;
- state=book.years[book.active];ensureVisibleTab();
+ state=book.years[book.active];
  which="annual";rangeAnchor=0;weekOffset=0;cashPane="summary";setupPane="home";
  refreshMenu();if(menu.open)renderCategorySettings();render();rememberView();feedback(msg);
  return true;
@@ -617,26 +540,6 @@ function layoutDraft(appearance){
  const keys=["cardOrder","hiddenCards","tabOrder","hiddenTabs"];
  return Object.fromEntries(keys.map(k=>[k,[...appearance[k]]]));
 }
-function refreshTabPreview(){
- const [primary,extra]=phoneTabs(dashboardDraft);
- $("#main-tab-sample").innerHTML=primary.map(id=>'<span>'+Y.mainTabs[id]+'</span>').join("")+
-  (extra.length?'<span>More</span>':"");
- const overflow=$("#main-tab-more-preview");
- overflow.hidden=!extra.length;
- overflow.textContent=extra.length?"In More: "+extra.map(id=>Y.mainTabs[id]).join(", "):"";
-
-}
-function refreshTabControls(){
- const {tabOrder,hiddenTabs}=dashboardDraft, visible=Y.visibleTabs(dashboardDraft);
- $("#main-tab-settings").innerHTML=tabOrder.map((id,i)=>{
-  const name=Y.mainTabs[id],shown=!hiddenTabs.includes(id);
-  const action=(dir,label,off)=>'<button type="button" data-nav-tab="'+id+'" data-nav-action="'+dir+'" aria-label="'+label+' '+name+'"'+(off?' disabled':'')+'>'+label+'</button>';
-  return '<div class="dashboard-card-row"><label><input type="checkbox" data-nav-tab="'+id+'"'+
-   (shown?' checked':'')+(shown&&visible.length===1?' disabled title="At least one tab must remain visible."':'')+
-   '>'+name+'</label><div>'+action("up","Move up",i===0)+action("down","Move down",i===tabOrder.length-1)+'</div></div>';
- }).join("");
- refreshTabPreview();
-}
 function refreshDashboardControls(){
  const {cardOrder,hiddenCards}=dashboardDraft;
  $("#dashboard-card-settings").innerHTML=cardOrder.map((id,i)=>{
@@ -668,15 +571,7 @@ function setDemo(show){
 }
 appearanceForm.addEventListener("input",refreshDemo);
 appearanceForm.addEventListener("change",e=>{
- const navId=e.target.dataset.navTab,id=e.target.dataset.card;
- if(navId&&e.target.matches('input[type=checkbox]')){
-  const wasShown=!dashboardDraft.hiddenTabs.includes(navId);
-  if(e.target.checked)dashboardDraft.hiddenTabs=dashboardDraft.hiddenTabs.filter(x=>x!==navId);
-  else if(wasShown&&Y.visibleTabs(dashboardDraft).length>1)dashboardDraft.hiddenTabs=[...dashboardDraft.hiddenTabs,navId];
-  refreshTabControls();
-  ($("#main-tab-settings").querySelector('input[data-nav-tab="'+navId+'"]:not(:disabled)')||
-   $("#reset-main-tabs")).focus();
- }
+ const id=e.target.dataset.card;
  if(id&&e.target.matches('input[type=checkbox]'))dashboardDraft.hiddenCards=e.target.checked?dashboardDraft.hiddenCards.filter(x=>x!==id):[...new Set([...dashboardDraft.hiddenCards,id])];
  refreshDemo();
 });
@@ -687,31 +582,16 @@ function changeThemes(next,msg){
 }
 menu.addEventListener("click", e=>{
  const b=e.target.closest("button");if(!b)return;
- const {card,cardAction,navTab,navAction,themeLoad,themeRemove,demoView}=b.dataset;
+ const {card,cardAction,themeLoad,themeRemove,demoView}=b.dataset;
  if(b.id==="show-dashboard-preview"){setDemo($("#dashboard-sample").hidden);return;}
  if(demoView){demoMode=demoView;refreshDemo();return;}
  if(b.id==="reset-appearance"){
   const draft=readDisplayDraft(),stock=Y.settings();
   // Reset the look, not the budget title, first view, welcome name, or theme library.
-  const visual=Y.settings({...stock,name:draft.name,openingView:draft.openingView,themes:draft.themes});
+  const visual=Y.settings({...stock,name:draft.name,openingView:draft.openingView,themes:draft.themes,tabOrder:draft.tabOrder,hiddenTabs:draft.hiddenTabs});
   dashboardDraft=layoutDraft(visual);
-  populateAppearance(visual);refreshDashboardControls();refreshTabControls();setDemo(true);
+  populateAppearance(visual);refreshDashboardControls();setDemo(true);
   feedback("Default appearance is previewed. Save settings to apply it.");return;
- }
- if(b.id==="reset-main-tabs"||navAction){
-  if(b.id==="reset-main-tabs"){
-   dashboardDraft.tabOrder=Object.keys(Y.mainTabs);dashboardDraft.hiddenTabs=[];
-  }else{
-   const order=dashboardDraft.tabOrder,i=order.indexOf(navTab),j=i+(navAction==="up"?-1:1);
-   if(i<0||j<0||j>=order.length)return;
-   [order[i],order[j]]=[order[j],order[i]];
-  }
-  refreshTabControls();refreshDemo();
-  if(navAction){
-   const rowButtons=[...$("#main-tab-settings").querySelectorAll('button[data-nav-tab="'+navTab+'"]:not(:disabled)')];
-   (rowButtons.find(button=>button.dataset.navAction===navAction)||rowButtons[0])?.focus();
-  }
-  return;
  }
  if(b.id==="reset-cards"||cardAction){
   if(b.id==="reset-cards"){dashboardDraft.cardOrder=Object.keys(Y.dashboardCards);dashboardDraft.hiddenCards=[];}
@@ -746,11 +626,10 @@ function refreshMenu(){
  const budgetName=$("#budget-name");budgetName.textContent=appearance.name;budgetName.title=appearance.name;
  document.title=appearance.name;
  dashboardDraft=layoutDraft(appearance);
- refreshNavigation();
  populateAppearance(appearance);
  $("#settings-welcome-name").value=welcomeName??"";
  $("#settings-welcome-enabled").checked=welcomeEnabled;
- refreshDashboardControls();refreshTabControls();refreshDemo();
+ refreshDashboardControls();refreshDemo();
  const select=$("#choose-year");
  select.replaceChildren(...Object.keys(book.years).sort((a,b)=>+b-+a).map(y=>new Option(y,y,false,y===book.active)));
  const next=nextYear();
@@ -821,7 +700,6 @@ for(const t of settingsTabs){
  });
 }
 function openBudgetSettings(section,label=null){
- closeMore();
  editingLabel=label;
  setDemo(false);$("#theme-name").value="";refreshMenu();renderCategorySettings();spending?.available();
  menu.showModal();
@@ -963,7 +841,7 @@ $("#appearance-form").addEventListener("submit",e=>{
   storeBook(updated);book=updated;
   let nameFailed=false;
   if(!isScenario&&(requested!==(welcomeName??"")||enabled!==welcomeEnabled))try{storeWelcomeName(requested,enabled);}catch{nameFailed=true;}
-  refreshMenu();ensureVisibleTab();
+  refreshMenu();
   if(was!==appearance.openingView&&tab==="plan"&&appearance.openingView!=="last")chooseOpeningView();
   refreshBudgetView();rememberView();
   feedback(nameFailed?"Appearance saved, but the welcome settings could not be saved.":"Settings saved.");
@@ -1038,7 +916,7 @@ function hasPlanEntries(plan,fields){
 }
 function emptyPlan(switcher,pick){
  const icon='<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8.5 7h7m-7 4h7m-7 4h5" stroke-linecap="round"/></svg>';
- return title("Cash Flows","Your income, expenses, and what’s left for the period.")+
+ return title("Home","Your income, expenses, and what’s left for the period.")+
   '<div class="workspace-grid plan-top empty-plan-top"><div class="range-panel">'+switcher+pick+'</div>'+
   card('<p>Planned net</p><strong>No entries yet</strong>'+exportExcel("excel-always"),"empty-plan-net")+'</div>'+
   card('<div class="empty-plan-icon">'+icon+'</div><h2>Add your first income or bill</h2>'+
@@ -1128,7 +1006,7 @@ function plan(calc,whichOverride=which,demo=false){
   const show=(ids)=>order.filter(id=>ids.includes(id)).map(id=>'<div class="plan-block" data-plan-card="'+id+'">'+pieces[id]+'</div>').join("");
   const breakdown=show(breakdownKeys);
   const dated=show(datedKeys);
-  return '<h1>Cash Flows</h1>'+controls+choose+
+  return '<h1>Home</h1>'+controls+choose+
    panel("summary",'<div id="cash-home-slot"></div><div id="tally-spending-slot"></div>'+timingCard)+
    panel("dates",(mode!=="annual"&&!pref.hiddenCards.includes("schedule")?cashTimeline(calc,selected):"")+dated+(pref.hiddenCards.includes("schedule")?card(heading("Download the full year",exportExcel("excel-always"))):""))+
    panel("breakdown",breakdown||card('<p class="hint">These cards are hidden. You can restore them in Settings → Appearance.</p>'));
@@ -1140,7 +1018,7 @@ function plan(calc,whichOverride=which,demo=false){
    blocks.push('<div class="plan-pair">'+point(id)+point(next)+'</div>');i++;
   }else blocks.push(point(id));
  }
- return title("Cash Flows","See what comes in, what’s due, and what’s left.")+'<div class="workspace-grid plan-top"><div class="range-panel">'+switcher+pick+'</div>'+
+ return title("Home","See what comes in, what’s due, and what’s left.")+'<div class="workspace-grid plan-top"><div class="range-panel">'+switcher+pick+'</div>'+
  card('<p>'+ (which==="annual"?"Annual planned net":isWeek?"Weekly net":selected.length===1?oneLabel+" net":pairLabel+" net")+'</p><div class="amount '+classes(net)+'">'+usd(net)+'</div><p class=hint>Income less planned outflows'+ (goalTotal?", including goal contributions.":".")+'</p>'+exportExcel(pref.hiddenCards.includes("schedule")?"excel-always":"excel-desktop"),"hero")+"</div>"+(!demo?(!pref.hiddenCards.includes("summary")?'<div class="cash-headline-totals">'+
  metric("Income",usd(sum(selected,"income")))+metric("Planned outflows",usd(sum(selected,"cost")+sum(selected,"needs")+sum(selected,"disc")+goalTotal))+'</div>':"")+timingCard+cashUpcoming(calc):"")+blocks.join("");
 
@@ -1148,7 +1026,7 @@ function plan(calc,whichOverride=which,demo=false){
 function budgetCheckup(calc,hasEntries){
  const flags=M.budgetCheckup(state,calc),count=flags.length;
  const actions={income:"Edit pay schedule",bill:"Edit bill",loan:"Open loan",expense:"Open expense"};
- const labels={income:"Income",bill:"Bill",loan:"Debt",expense:"Extras"};
+ const labels={income:"Income",bill:"Bill",loan:"Debt",expense:"One-time costs"};
  return card('<details class="budget-checkup" data-keep-open="budget-checkup"><summary><span>Budget Checkup</span><span class="checkup-count">'+
   (count?count+(count===1?" item to review":" items to review"):hasEntries?"No issues found":"No entries yet")+'</span></summary>'+
   '<p class="hint">Checks what flows into the selected budget year. Nothing changes until you edit an entry.</p>'+
@@ -1180,7 +1058,7 @@ function analysis(calc){
   watch='<p class="hint">Full '+(unit+"s")+' that overlap '+range(watchStart,watchEnd)+'. '+
    (shortfalls?shortfalls+" "+unit+(shortfalls===1?"":"s")+" projected short.":"No projected shortfalls.")+'</p>'+
    '<div class="analysis-spotlight"><div><div class="analysis-caption">Tightest '+unit+' · '+range(p.a,p.b)+'</div><div class="analysis-amount '+classes(p.net)+'">'+usd(p.net)+'</div>'+
-   '<p>'+status+'</p></div><button type="button" data-watch-plan="'+(wk?"week":"single")+"-"+p.i+'">Open in Cash Flows</button></div>'+
+   '<p>'+status+'</p></div><button type="button" data-watch-plan="'+(wk?"week":"single")+"-"+p.i+'">Open on Home</button></div>'+
    '<div class="amounts">'+metric("Planned income",usd(p.income))+metric("Planned expenses",usd(p.cost+p.needs+p.disc+p.goals))+'</div>'+noPay+drivers;
  }
  const timing=M.paycheckTiming(calc,calc.periods,watchStart,watchEnd);
@@ -1201,7 +1079,7 @@ function analysis(calc){
  const list=start>end?'<p class="hint">This budget has no upcoming dates.</p>':
   '<p class="hint">'+range(start,end)+' · Scheduled bills, debt and one-time or temporary expenses.</p>'+
   (upcoming.length?'<ul class="analysis-bills">'+rows+'</ul>'+line("Total coming due",usd(sum(upcoming.filter(x=>!x.settled),"paid"))):'<p class="hint">Nothing is scheduled in this date range.</p>');
- return title("Analysis","See where your budget is tight and what’s coming due.")+
+ return title("Reports","See where your budget is tight and what’s coming due.")+
   '<div class="analysis-cards">'+card(heading("Cash-flow watch",watchButtons)+watch+
    '<p class="hint analysis-foot">Based on planned income and spending, not your bank balance or payments already made.</p>',"cash-watch")+timingCard+
   card(heading("Upcoming bills",billButtons)+list,"upcoming-bills")+budgetCheckup(calc,hasEntries)+'</div>';
@@ -1412,7 +1290,7 @@ function overview(calc){
    nested("bill","Move or skip a bill",billOverrideForm(p,calc))+"</details>";
  }).join(""));
  const backup=card('<details class="backup-options" data-keep-open="backup"'+(wideScreen.matches?"":" open")+'><summary>Backup &amp; privacy</summary>'+heading("Backup & privacy")+'<p class=hint>Your budget is saved to your account and kept on this device for offline use. A backup file is a separate copy you control. Exported files aren’t password-protected. Restoring a backup replaces only the matching budget years after you confirm.</p><div class=controls><button id=export>Export backup</button><label>Restore backup<input id=import type=file accept=".json,application/json"></label></div></details>',"backup-card");
- if(!compactNav.matches)return title("Setup","Set your usual take-home pay, allocations and bill dates.")+frequencyControl+
+ if(!compactNav.matches)return title("Bills & pay","Set your usual take-home pay, allocations and bill dates.")+frequencyControl+
   '<div class="workspace-grid overview-columns"><div>'+card(heading("Budget defaults",labelsButton)+form("base",startField+
   budgetInputs(calc.fields,state,"base")+actions("Save defaults")))+monthlyBills+"</div>"+overrides+"</div>"+backup;
 
@@ -1422,11 +1300,10 @@ function overview(calc){
   ["income",nIncome+" "+(nIncome===1?"income source":"income sources")+" · Edit dates and amounts"],
   ["bills",nBills+" "+(nBills===1?"recurring bill":"recurring bills")+" · Edit due days and amounts"],
   ["spending",nSpend+" "+(nSpend===1?"category":"categories")+" · Set your usual amounts"],
-  ["overrides","Change one period, move or skip a bill"],
-  ["expenses","Add a one-time or temporary charge"]
+  ["overrides","Change one period, move or skip a bill"]
  ];
  const route=(id,text)=>'<button type="button" class="setup-link" data-setup-action="'+id+'"><span><strong>'+
-  (setupPanes[id]||"Extra expenses")+'</strong><small>'+esc(text)+'</small></span><span class="setup-chevron" aria-hidden="true">›</span></button>';
+  setupPanes[id]+'</strong><small>'+esc(text)+'</small></span><span class="setup-chevron" aria-hidden="true">›</span></button>';
  const panels={
   income:card(heading("Budget defaults",labelsButton)+form("base",startField+
    budgetInputs(calc.fields.filter(f=>f.kind==="income"),state,"base")+actions("Save income"),"income")),
@@ -1435,8 +1312,8 @@ function overview(calc){
    form("base",budgetInputs(calc.fields.filter(f=>f.kind!=="income"),state,"base").replace('hidden-base','hidden-spending')+actions("Save spending"),"spending")),
   overrides
  };
- const back='<button class="setup-back" type="button" data-setup-action="home">Back to Setup</button>';
- return '<div class="setup-hub"'+(setupPane==="home"?"":" hidden")+'>'+title("Setup","Change one part of your budget at a time.")+
+ const back='<button class="setup-back" type="button" data-setup-action="home">Back to Bills &amp; pay</button>';
+ return '<div class="setup-hub"'+(setupPane==="home"?"":" hidden")+'>'+title("Bills & pay","Change one part of your budget at a time.")+
   frequencyControl+'<div class="setup-links">'+rows.map(([id,text])=>route(id,text)).join("")+'</div>'+
   '<button type="button" class="setup-backup" data-open-backups>Sync &amp; Backups</button></div>'+
   Object.entries(panels).map(([id,html])=>'<section data-setup-screen="'+id+'"'+(setupPane===id?"":" hidden")+'>'+back+'<h1 tabindex="-1">'+setupPanes[id]+'</h1>'+html+'</section>').join("");
@@ -1532,7 +1409,7 @@ function goals(calc){
     '<details data-keep-open="goal-settings-'+esc(g.id)+'"><summary>Edit goal</summary>'+goalForm(g)+
     '<button type="button" class="danger" data-remove="goal" data-id="'+esc(g.id)+'">Remove goal</button></details></details>',"goal-card");
  }).join("");
- return title("Goals","Set a target, choose how to contribute, and track what you actually set aside.")+
+ return title("Goals & debt","Set a target, choose how to contribute, and track what you actually set aside.")+
   '<div class="goal-cards">'+cards+card('<details data-keep-open="add-goal"'+(cards?"":" open")+'><summary>Add a goal</summary>'+goalForm()+'</details>',"goal-card add-goal")+'</div>';
 }
 function debt(){
@@ -1579,16 +1456,14 @@ function expenses(calc){
   return '<details><summary>'+esc(e.name)+' · '+usd(M.cents(e.amount))+(once?"":" each")+' <span class="loan-payoff">'+span+'</span></summary><p class=hint>'+description+'</p>'+expenseForm(e)+(once?'':expenseExtraForm(e))+
    '<div class=controls><button type=button class=danger data-remove=expense data-id="'+e.id+'">Remove expense</button></div></details>';
  }).join("");
- return title("Extra expenses","Add a one-time expense or a temporary recurring charge with a start and end date.")+'<div class="workspace-grid extras-columns">'+
+ return title("One-time costs","Add a one-time expense or a temporary recurring charge with a start and end date.")+'<div class="workspace-grid extras-columns">'+
  card(heading("Added to the current budget",'<strong>'+usd(inPlan)+'</strong>')+ (list||'<p class=hint>No expenses added here yet.</p>'))+
  card(heading("Add an expense")+expenseForm())+"</div>";
 }
 function openAskTarget(target){
  if(!target||householdBudget)return "This link isn’t available in the current budget.";
- const tabs=Y.visibleTabs(book.appearance);
  const destination=({period:"plan",loan:"debt",goal:"goals",spending:"overview","review-bills":"overview","review-income":"overview","review-checkup":"analysis"})[target.kind];
  if(!destination)return "This link is no longer available.";
- if(!tabs.includes(destination))return "That tab is hidden. Show it in Settings → Appearance → Main tabs.";
  // Asked only once the link is known to lead somewhere.
  const kept="Your unsaved edits are still there.";
  const leave=()=>{
@@ -1598,7 +1473,7 @@ function openAskTarget(target){
   for(const el of dirtyBudgetControls())el.form?.reset();
   return true;
  };
- const activate=()=>{tab=destination;closeMore();render();rememberView();window.scrollTo(0,0);};
+ const activate=()=>{tab=destination;render();rememberView();window.scrollTo(0,0);};
  if(["spending","review-bills","review-income"].includes(target.kind)){
   if(!leave())return kept;
   setupPane=({spending:"spending","review-bills":"bills","review-income":"income"})[target.kind];
@@ -1715,7 +1590,7 @@ function render(){
  const c=M.calculate(state,localToday());
  const match=matchRange(which);
  if(rangeAnchor>=c.periods.length||match&&+match[2]>=rangeCount(match,c.periods.length)){which="annual";rangeAnchor=0;weekOffset=0;}
- root.innerHTML=({plan,analysis,overview,debt,expenses,goals}[tab])(c);
+ root.innerHTML=sectionSwitch(tab)+({plan,analysis,overview,debt,expenses,goals}[tab])(c);
  if(tab==="plan"){
   mountCashHome(c);
   if(spending){
@@ -1737,8 +1612,7 @@ function render(){
  root.dataset.tab=tab;
  syncAsk();
  updateHistoryControls();
- for(const b of mainButtons.values())b.setAttribute("aria-selected",String(!b.hidden&&b.dataset.tab===tab));
- moreSelection();
+ for(const b of mainButtons.values())b.setAttribute("aria-selected",String(b.dataset.tab===navTab(tab)));
 }
 const askFab=$("#ask-fab"),askPanel=$("#ask-panel");
 let askKey="",askSource=null;
@@ -1766,19 +1640,24 @@ wideScreen.addEventListener("change", event=>{
  const backup=root.querySelector(".backup-options");
  if(backup)backup.open=!event.matches;
 });
-function switchBudgetTab(id,fromMore=false){
+function switchBudgetTab(id){
  if(!Object.hasOwn(Y.mainTabs,id))return;
- if(tab==="overview"&&compactNav.matches){
-  if(id===tab){if(setupPane!=="home")root.querySelector('[data-setup-screen="'+setupPane+'"] [data-setup-action=home]')?.click();return;}
-  if(hasDraftInputs()&&!confirm("Leave Setup and discard unsaved edits?"))return;
+ // Tapping where you already are keeps the screen; on a phone, Bills & pay goes back to its list.
+ if(id===tab){
+  if(tab==="overview"&&compactNav.matches&&setupPane!=="home")root.querySelector('[data-setup-screen="'+setupPane+'"] [data-setup-action=home]')?.click();
+  return;
  }
+ if(hasDraftInputs()&&!confirm("Leave this screen and discard unsaved edits?"))return;
  if(id==="overview"&&tab!=="overview")setupPane="home";
  if(id==="plan"&&tab!=="plan")cashPane="summary";
- tab=id;closeMore();render();rememberView();window.scrollTo(0,0);
- if(fromMore){const h=root.querySelector("h1:not([tabindex]), [data-setup-screen]:not([hidden]) h1");h?.setAttribute("tabindex","-1");h?.focus({preventScroll:true});}
+ tab=id;render();rememberView();window.scrollTo(0,0);
 }
 mainNav.addEventListener("click",e=>{const b=e.target.closest("button[data-tab]");if(b)switchBudgetTab(b.dataset.tab);});
-moreTabs.addEventListener("click",e=>{const b=e.target.closest("button[data-more-target]");if(b)switchBudgetTab(b.dataset.moreTarget,true);});
+root.addEventListener("click",e=>{
+ const b=e.target.closest("button[data-section]");if(!b)return;
+ switchBudgetTab(b.dataset.section);
+ root.querySelector('[data-section="'+tab+'"]')?.focus({preventScroll:true});
+});
 root.addEventListener("submit",e=>{
  const f=e.target;if(!f.dataset.form)return;e.preventDefault();
  if(viewOnlyCloud&&f.dataset.form!=="trial"){note("This Household Budget is view only.");return;}
@@ -1880,10 +1759,6 @@ root.addEventListener("click",e=>{
  if(b.dataset.cashPane&&Object.hasOwn(cashPanes,b.dataset.cashPane)){showCashPane(b.dataset.cashPane);return;}
  if(b.dataset.setupAction){
   const id=b.dataset.setupAction;
-  if(id==="expenses"){
-   switchBudgetTab("expenses");
-   return;
-  }
   if(id!=="home"&&!Object.hasOwn(setupPanes,id))return;
   const from=setupPane;setupPane=id;
   root.querySelector(".setup-hub").hidden=id!=="home";

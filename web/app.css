@@ -65,12 +65,6 @@ form[data-form=bill-override] label[hidden]{display:none}
 @media (min-width: 1000px) {
   header { padding-inline:max(2rem, calc((100% - 96rem) / 2 + 2rem)); }
   #install-app:not([hidden]) { display:inline-block; min-height:38px; }
-  nav {
-    position:sticky; top:0; bottom:auto; border-top:none; border-bottom:1px solid var(--border);
-    justify-content:flex-start; gap:.5rem; padding:.45rem max(2rem, calc((100% - 96rem) / 2 + 2rem));
-  }
-  nav button { flex:0 0 auto; max-width:none; padding:.45rem 1.05rem; }
-  nav button span { display:inline; margin-inline-end:.45rem; }
   main { width:min(100%,96rem); padding:1.55rem 2rem 3rem; }
   .workspace-grid { display:grid; gap:1rem; align-items:start; }
   .workspace-grid > *, .workspace-grid > div > * { min-width:0; }
@@ -565,14 +559,6 @@ body[data-vault="locked"] > :is(header,nav,main,dialog,#notice,#ask-fab){display
 .checkup-kind,.checkup-flag p {font-size:.86rem;color:var(--muted)}
 .checkup-flag button {font-size:.85rem;max-width:100%}
 
-/* The preview shows the staged navigation without changing the open budget. */
-nav[aria-label="Budget sections"] > button[hidden] {display:none!important}
-.main-tab-preview {padding:.55rem .65rem;margin:.65rem 0;background:var(--bg);border-radius:.5rem}
-.main-tab-preview strong {font-size:.83rem}
-#main-tab-sample {display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0 0}
-#main-tab-sample span {padding:.23rem .55rem;border-radius:.35rem;border:1px solid var(--border);background:var(--paper);font-size:.82rem}
-#reset-main-tabs {min-height:2rem;padding:.25rem .5rem;font-size:.83rem}
-
 .year-reset-area {margin-top:1.25rem;padding-top:.85rem;border-top:1px solid var(--border)}
 #clear-year-dialog {box-sizing:border-box;inline-size:min(29rem,calc(100% - 1.5rem));max-block-size:calc(100% - 1.5rem);border:1px solid var(--border);border-radius:1rem;padding:1.1rem;background:var(--paper);color:var(--ink)}
 #clear-year-dialog::backdrop {background:rgb(13 26 44 / .65)}
@@ -765,7 +751,7 @@ form[data-form="goal"] label[hidden],form[data-form="goal-log"] label[hidden] {d
 #alerts-bill-list label { display:flex; align-items:center; gap:.5rem; min-height:36px; overflow-wrap:anywhere; }
 #alerts-bill-list input { width:auto; flex:0 0 auto; min-height:auto; }
 
-/* Cash Flows: a pinned header, a clear top line, and secondary sections under More. */
+/* Home: a pinned header and a clear top line. */
 body[data-tally-mode=phone] > header {
   position:sticky; inset-block-start:0; z-index:40;
   background:var(--paper); color:var(--ink);
@@ -785,7 +771,6 @@ body[data-tally-mode=phone] #budget-menu {
 #budget-menu .settings-label { font-weight:750; }
 #budget-menu .settings-icon { flex:none; inline-size:20px; block-size:18px; }
 :root { scroll-padding-block-start:calc(64px + env(safe-area-inset-top, 0px)); }
-#budget-more, #budget-more-sheet, #budget-more-backdrop { display:none; }
 .cash-headline-totals {
   display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; margin:.65rem 0;
 }
@@ -822,54 +807,16 @@ body[data-tally-mode=phone] #budget-menu {
   }
   nav[aria-label="Budget sections"] { z-index:38; padding-block-start:.2rem; gap:.15rem; }
   nav[aria-label="Budget sections"] > button {
-    order:var(--phone-order,3); flex:1 1 0; min-inline-size:0; min-block-size:50px;
+    flex:1 1 0; min-inline-size:0; min-block-size:50px;
     padding:.15rem .08rem; overflow-wrap:normal; white-space:normal;
     font-size:clamp(.68rem,3.15vw,.9rem); line-height:1.1;
   }
-  nav > button[data-phone-group=extra] { display:none; }
-  nav > button[aria-selected=true], #budget-more[aria-current=page], #budget-more[aria-expanded=true] {
-    background:var(--soft); color:var(--ink);
-  }
-  #budget-more:not([hidden]) { display:block; }
-  #budget-more-backdrop:not([hidden]) { display:block; position:fixed; inset:0; z-index:34; background:rgba(12,31,46,.45); }
-  #budget-more-sheet:not([hidden]) {
-    display:block; position:fixed; z-index:37;
-    inset-inline:0; inset-block-end:var(--phone-nav-space,64px);
-    max-block-size:calc(100dvh - var(--phone-nav-space,64px) - 84px - env(safe-area-inset-top,0px));
-    overflow:auto; overscroll-behavior:contain;
-    background:var(--paper); color:var(--ink);
-    border:1px solid var(--border); border-radius:1.2rem 1.2rem 0 0;
-    padding:.55rem max(.88rem, env(safe-area-inset-right,0px)) .8rem max(.88rem,env(safe-area-inset-left,0px));
-    box-shadow:0 -8px 24px rgba(14,33,44,.14);
-  }
-  #budget-more-sheet { transform:translateY(var(--more-carry,0px)); transition:transform 140ms ease-out; }
-  #budget-more-sheet[data-dragging] { transition:none; }
-  .budget-more-handle {
-    inline-size:min(100%,8rem); block-size:40px; display:grid; place-items:center;
-    margin:-.5rem auto -.15rem; touch-action:none; cursor:grab; user-select:none;
-  }
-  .budget-more-handle::before { content:""; inline-size:36px; block-size:4px; border-radius:4px; background:var(--border); }
-  #budget-more-sheet[data-dragging] .budget-more-handle { cursor:grabbing; }
-  @media(prefers-reduced-motion:reduce){#budget-more-sheet{transition:none;}}
-  #budget-more-heading { font-size:1.35rem; }
-  #budget-more-tabs button {
-    display:grid; grid-template-columns:34px minmax(0,1fr) auto; align-items:center; gap:.65rem;
-    width:100%; text-align:left; padding:.55rem 0; min-block-size:50px;
-    background:none; border:0; border-block-start:1px solid var(--border); border-radius:0; color:var(--ink);
-  }
-  #budget-more-tabs button[aria-current=page] { color:var(--green); }
-  .budget-more-icon { display:grid; place-items:center; min-height:33px; background:var(--soft); border-radius:.5rem; }
-  .budget-more-label { display:grid; gap:.08rem; overflow-wrap:anywhere; }
-  .budget-more-label small { font-size:.82em; font-weight:450; color:var(--muted); }
-  .budget-more-arrow { color:var(--muted); }
+  nav > button[aria-selected=true] { background:var(--soft); color:var(--ink); }
   #screen[data-tab=plan] > .intro { margin-block-end:.55rem; }
   .cash-headline-totals { gap:.42rem; }
   .cash-headline-totals .metric { padding:.47rem .62rem; }
   .cash-bill-list small { font-size:.82rem; }
   #screen [tabindex="-1"]:focus:not(:focus-visible) { outline:0; }
-}
-@media(max-width:360px){
-  :root[data-text-size=largest] nav[aria-label="Budget sections"] > button[data-tab=plan] { flex-grow:1.4; }
 }
 
 /* Payment state is separate from the planned bill amount. */
@@ -1138,4 +1085,17 @@ body:has(#ask-fab:not([hidden])) #screen { padding-block-end:calc(var(--phone-na
 .ask-suggestions button { margin:0; min-block-size:2.4rem; font-size:.85rem; border-radius:2rem; }
 @media(max-width:600px) {
   #ask-panel { inset-block:auto 0; inset-inline:0; inline-size:100%; block-size:85dvh; border-inline-start:0; border-radius:1.2rem 1.2rem 0 0; padding-block-end:calc(1rem + env(safe-area-inset-bottom,0px)); }
+}
+
+/* The two screens inside a tab. */
+.section-switch { display:flex; gap:.35rem; margin:0 0 .8rem; }
+.section-switch button { flex:1 1 0; max-inline-size:14rem; margin:0; }
+.section-switch button[aria-pressed=true] { background:var(--primary); color:#fff; }
+
+/* Desktop: the four tabs run down the left. */
+@media (min-width:1000px) {
+  body { padding-inline-start:13rem; }
+  nav[aria-label="Budget sections"] { position:fixed; inset-block:0; inset-inline:0 auto; inline-size:13rem; flex-direction:column; justify-content:flex-start; gap:.3rem; padding:1rem .75rem; border:0; border-inline-end:1px solid var(--border); overflow:auto; }
+  nav[aria-label="Budget sections"] > button { flex:none; max-inline-size:none; inline-size:100%; text-align:start; padding:.65rem .8rem; }
+  nav[aria-label="Budget sections"] > button span { display:inline-block; inline-size:1.6rem; }
 }
