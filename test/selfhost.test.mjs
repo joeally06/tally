@@ -236,17 +236,13 @@ async function fakeOllama(t, reply) {
 const ask = (call, data) => call('/ask-tally', {method: data ? 'POST' : 'GET', data, headers: {'X-Tally-Device': 'A'.repeat(22)}});
 const help = {topic: 'help', status: 'question', facts: {question: 'How do goals work?'}};
 
-test('Ask Tally: answers from Ollama and counts the daily limit', async (t) => {
+test('Ask Tally: answers from Ollama, with no daily stop', async (t) => {
   const ai = await fakeOllama(t, () => 'Goals can use a fixed amount.');
   const {call} = await start(t, {ollama: {url: ai.url, model: 'test-model'}});
-  assert.equal((await ask(call)).body.remaining, 7);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 9; i++) {
     const res = await ask(call, help);
-    assert.deepEqual([res.status, res.body.text, res.body.remaining], [200, 'Goals can use a fixed amount.', 6 - i]);
+    assert.deepEqual([res.status, res.body.text], [200, 'Goals can use a fixed amount.']);
   }
-  const over = await ask(call, help);
-  assert.deepEqual([over.status, over.body.error], [429, 'device_limit']);
-  assert.equal((await ask(call)).body.remaining, 0);
   const [first] = ai.seen;
   assert.deepEqual([first.path, first.body.model, first.body.stream, first.body.options.num_predict], ['/api/chat', 'test-model', false, 165]);
 });

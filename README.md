@@ -86,8 +86,7 @@ keeps one for offline use and syncs when it is back online.
 - **Shared computer:** signing in as someone else sets the previous person's data
   aside in that browser until they sign in again. Someone with access to the
   computer can still read it from the browser's storage.
-- **Per device:** reminder notifications, the last screen viewed and Ask Tally's
-  daily count.
+- **Per device:** reminder notifications and the last screen viewed.
 - **Who can read it:** budgets are encrypted in the browser, and the server keeps
   the keys, locked with `TALLY_DATA_KEY`. Whoever runs the server could read any
   account's data.

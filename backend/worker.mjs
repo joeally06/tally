@@ -639,7 +639,7 @@ return {
 };
 
 })();
-const tallyAskV1=(()=>{const ASK_CAPS=Object.freeze({device:7,shared:100});
+const tallyAskV1=(()=>{const ASK_CAPS=Object.freeze({device:1e9,shared:1e9});
 const originWindows="http://127.0.0.1:47930";
 const MODEL="@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const messages={
@@ -655,7 +655,7 @@ const GUIDE=[
  "Debt schedules estimate interest per installment as annual rate divided by scheduled frequency; they are not a lender statement or daily-interest exact quote. You can use a required payment, or estimate from term. Debt What-If and Ask Tally scenarios never change the plan; a saved extra does. One-time extras apply at the next scheduled payment on or after the chosen date.",
  "Goals can use a fixed amount or a percentage of positive leftovers, track-only or included in Cash Flows. An included contribution is planned, not a transfer. Log actual contributions separately; an explicit skip replaces a period's suggestion. Pacing covers only periods visible in the selected year and respects the target date and paused status.",
  "Settings → Backups: a full JSON backup is restorable; the Excel CSV isn't. Optional encrypted cloud sync and history are separate from local saving. Device codes are individual; recovery code is private. Household is separate from Personal. Current incompatible edits may require choices; don't promise all merges automatic.",
- "iPhone Home Screen alerts are optional. Settings → Alerts can select bills and loans, a shortfall heads-up or Monday recap. The Ask Tally cloud feature has seven explanations per device and one hundred shared across Tally per day, resetting at midnight UTC. The number remaining is shown in the panel; no Cloud setup or ChatGPT account is needed for Ask Tally. Local calculation works when the AI quota is unavailable."
+ "iPhone Home Screen alerts are optional. Settings → Alerts can select bills and loans, a shortfall heads-up or Monday recap. Ask Tally opens from the round Ask button and has no daily limit; no Cloud setup or ChatGPT account is needed for it. Budget reviews and calculations still work when the AI is unreachable."
 ].join(" ");
 const MAXBODY=900;
 const lifeKeys={

@@ -142,26 +142,20 @@ function requested(text,context,prior,lifeDraft){
  return {question,payload,target,prior:{...scope,topic:payload.topic,question,loanId,goalId,bill,billName}};
 }
 const threads=new Map();
-function markup({standalone=false}={}){
- const outer=standalone?'<section class="card ask-tally ask-chat" data-ask-standalone>':'<details class="card ask-tally ask-chat" data-keep-open="ask-tally"><summary>Ask Tally <span>Optional AI</span></summary>';
- return `${outer}
-  <p class="ask-quota" data-ask-quota role="status">7 explanations per device per day · 100 shared per day · Resets at midnight UTC</p>
+const suggestions=["Review my budget","Will I be short before payday?","How do I add a bill?"];
+function markup(){
+ return `<section class="ask-tally ask-chat">
   <div class="ask-thread" data-ask-thread role="log" aria-label="Conversation with Ask Tally" tabindex="0"></div>
-  <div class="ask-preview" data-ask-review hidden>
-    <h3 data-ask-label>Before sending</h3><p data-ask-local></p>
-    <p class="hint" data-ask-description></p><p class="hint" data-ask-reuse hidden></p>
-    <dl data-ask-facts></dl>
-    <div class="ask-actions"><button type="button" data-ask-cancel>Edit message</button><button type="button" class="primary" data-ask-send>Send to Ask Tally</button></div>
-  </div>
   <div data-ask-life-editor></div>
   <p class="hint" data-ask-status role="status"></p>
+  <div class="ask-suggestions" data-ask-suggestions>${suggestions.map(q=>`<button type="button">${q}</button>`).join("")}</div>
   <div class="ask-composer">
    <label class="ask-compose-label" for="ask-message">Message Ask Tally</label>
    <div class="ask-composer-row"><textarea id="ask-message" data-ask-help rows="2" maxlength="220" autocomplete="off" placeholder="Ask a question…" aria-describedby="ask-chat-privacy"></textarea>
-   <button type="button" class="primary" data-ask-preview>Review</button></div>
-   <small id="ask-chat-privacy" class="hint">Don’t include account numbers or contact details.</small>
+   <button type="button" class="primary" data-ask-send>Send</button></div>
+   <small id="ask-chat-privacy" class="hint">Your message or a short budget summary goes to your Tally server. Don’t include account numbers or contact details.</small>
   </div>
- </${standalone?"section":"details"}>`;
+ </section>`;
 }
 const fmtDate=s=>new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeZone:"UTC"}).format(new Date(s+"T00:00:00Z"));
 function fmt(k,v){
@@ -170,11 +164,10 @@ function fmt(k,v){
 function mount(node,context){
  if(!node)return;
  const $=k=>node.querySelector("[data-ask-"+k+"]");
- const composer=$("help"),thread=$("thread"),quota=$("quota"),status=$("status"),sendBtn=$("send");
+ const composer=$("help"),thread=$("thread"),status=$("status"),sendBtn=$("send"),chips=[...$("suggestions").querySelectorAll("button")];
  const sessionKey=(context.budgetId||"personal")+":"+String(context.year??String(context.today).slice(0,4));
  if(!threads.has(sessionKey)){if(threads.size>=8)threads.delete(threads.keys().next().value);threads.set(sessionKey,{messages:[],prior:null});}
  const conversation=threads.get(sessionKey),threadHistory=conversation.messages;
- let draft=null,submitting=false,usage=null,usagePending=false;
  let endpoint;
  try{
   const origin=new URL(document.querySelector('meta[name="tally-cloud-api"]').content);
@@ -229,12 +222,14 @@ function mount(node,context){
  }
  function pushMessage(message){
   threadHistory.push(message);if(threadHistory.length>20)threadHistory.shift();
-  if(node.isConnected){bubble(message);thread.scrollTop=thread.scrollHeight;}
+  // The newest mounted panel shows it, even if the panel was rebuilt while waiting.
+  conversation.show(message);
  }
  function renderHistory(){
   thread.replaceChildren();
   bubble({who:"assistant",text:"Hi! Ask me to review your budget for ways to save, or ask about cash flow, loans, goals, or how Tally works. I can also help build a separate What‑If, without changing your real budget."});
   threadHistory.forEach(message=>bubble(message));thread.scrollTop=thread.scrollHeight;
+  $("suggestions").hidden=threadHistory.length>0;
  }
  function identifier(){
   const k="tally-ask-device-v1",old=localStorage.getItem(k);
@@ -242,35 +237,12 @@ function mount(node,context){
   const id=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
   localStorage.setItem(k,id);return id;
  }
- function hasQuota(){
-  const active=usage&&Date.parse(usage.resetsAt)>Date.now();
-  return endpoint&&(!active||!usage.sharedPaused&&usage.remaining>0);
- }
- function buttons(){
-  sendBtn.disabled=submitting||!draft||(!draft.report&&!draft.scenario&&!draft.lifeRequest&&!hasQuota());
-  if(draft?.lifeRequest)sendBtn.textContent=hasQuota()?"Send to Ask Tally":"Open draft without AI";
- }
- function renderQuota(data){
-  if(!data||data.dailyLimit!==7||data.sharedDailyLimit!==100||!Number.isSafeInteger(data.remaining)||data.remaining<0||data.remaining>7||!Number.isFinite(Date.parse(data.resetsAt)))return;
-  if(data.error&&!["device_limit","shared_limit","provider_unavailable","explanation_unavailable"].includes(data.error))return;
-  usage=data;
-  const at=new Date(data.resetsAt);
-  const when=new Intl.DateTimeFormat(undefined,{weekday:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).format(at);
-  quota.textContent=data.remaining+" of 7 left on this device today · 100 shared per day · Resets "+when+" (midnight UTC)"+(data.sharedPaused?" · Shared limit reached":"");
-  buttons();
- }
  async function network(payload){
   if(!endpoint)throw Error();
-  const headers={"X-Tally-Device":identifier()};
-  if(payload)headers["Content-Type"]="application/json";
-  const r=await fetch(endpoint,{method:payload?"POST":"GET",headers,body:payload?JSON.stringify(payload):undefined,credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout?.(60000)});
+  const headers={"X-Tally-Device":identifier(),"Content-Type":"application/json"};
+  const r=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify(payload),credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout?.(60000)});
   if(r.headers.get("Tally-Sign-In"))dispatchEvent(new Event("tally-signin"));
   return {response:r,data:await r.json()};
- }
- async function checkUsage(){
-  if(!endpoint||usagePending||submitting)return;
-  usagePending=true;
-  try{const {data}=await network();renderQuota(data);}catch{}finally{usagePending=false;}
  }
  function comparisonTable(model){
   const wrapper=document.createElement("div");wrapper.className="ask-comparison-scroll";wrapper.setAttribute("role","region");wrapper.setAttribute("aria-label","What-if comparison");
@@ -397,121 +369,68 @@ function mount(node,context){
   });
   cancel.addEventListener("click",()=>{conversation.life=null;renderLife();composer.focus();});
  }
- function resetPreview(clearStatus=true){
-  draft=null;$("review").hidden=true;
-  if(clearStatus)status.textContent="";
-  buttons();
+ // A reply in flight belongs to the conversation, so a rebuilt panel waits for it too.
+ function showPending(){
+  const on=!!conversation.pending;
+  composer.disabled=on;sendBtn.disabled=on;for(const chip of chips)chip.disabled=on;
+  status.textContent=on?conversation.pending:"";
  }
- function prepare(){
-  if(submitting)return;
-  resetPreview();
-  const parsed=requested(composer.value,context,conversation.prior,conversation.life),payload=parsed.payload;
-  if(!payload&&!parsed.scenario&&!parsed.report){status.textContent=parsed.error||"Enter a short question.";composer.focus();return;}
-  draft=parsed;
-  const reused=$("reuse");reused.hidden=!parsed.reuse;reused.textContent=parsed.reuse?"Using earlier context: "+parsed.reuse:"";
-  sendBtn.textContent=parsed.report?"Analyze on this device":parsed.scenario?"Run what-if on this device":"Send to Ask Tally";
-  if(parsed.lifeRequest){
-   $("label").textContent="Draft a separate What‑If";
-   $("local").textContent=parsed.lifeRequest.type==="auto"?"Ask Tally will identify the scenario.":window.TallyAskLife.spec[parsed.lifeRequest.type].title;
-   $("description").textContent="If sent, only your typed message and scenario type go to your Tally server. Saved budget entries stay on this device. Review any suggested details before you create a copy.";
-   const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent="Message";dd.textContent=parsed.question;
-   $("facts").replaceChildren(dt,dd);
-   $("review").hidden=false;buttons();return;
-  }
-  if(parsed.report){
-   $("label").textContent="Review your budget";
-   $("local").textContent="Budget dates: "+parsed.report.scope;
-   $("description").textContent="This review uses what’s saved on this device. Nothing is sent or changed, and it doesn’t use an AI reply.";
-   $("facts").replaceChildren();
-   $("review").hidden=false;buttons();return;
-  }
-  if(parsed.scenario){
-   $("label").textContent="Review the what-if";$("local").textContent=parsed.scenario.title;
-   $("description").textContent="This runs locally. Nothing is sent or saved, and it doesn’t use an AI reply.";
-   const dl=$("facts");dl.replaceChildren();
-   for(const option of parsed.scenario.options){
-    const dt=document.createElement("dt");dt.textContent="Compare";const dd=document.createElement("dd");dd.textContent=option.label;dl.append(dt,dd);
-   }
-   $("review").hidden=false;buttons();return;
-  }
-  $("label").textContent=payload.topic==="help"?"Review your message":"Review the budget summary";
-  $("local").textContent=wording[payload.status];
-  $("description").textContent=payload.topic==="help"?"Only the message below is sent to your Tally server. It won’t include your saved budget.":
-   "Tally interpreted your message as a budget calculation. Only this summary is sent to your Tally server, not your typed question, names, or full budget.";
-  const dl=$("facts");dl.replaceChildren();
-  for(const [key,value] of Object.entries(payload.facts)){
-   const dt=document.createElement("dt"),dd=document.createElement("dd");
-   dt.textContent=shown[key];dd.textContent=fmt(key,value);dl.append(dt,dd);
-  }
-  $("review").hidden=false;
-  if(!endpoint)status.textContent="AI is unavailable in this version. The local result still works.";
-  buttons();
- }
- composer.addEventListener("input",()=>resetPreview());
- $("preview").addEventListener("click",prepare);
- $("cancel").addEventListener("click",()=>{resetPreview();composer.focus();});
- sendBtn.addEventListener("click",async()=>{
-  if(!draft||submitting||(!draft.report&&!draft.scenario&&!draft.lifeRequest&&!hasQuota()))return;
-  const {question,payload,scenario,report,target,prior,lifeRequest}=draft;
+ function wait(text){conversation.pending=text;conversation.showPending();}
+ async function send(){
+  if(conversation.pending)return;
+  const parsed=requested(composer.value,context,conversation.prior,conversation.life);
+  const {question,payload,scenario,report,target,prior,lifeRequest,reuse}=parsed;
+  if(!payload&&!scenario&&!report){status.textContent=parsed.error||"Enter a short question.";composer.focus();return;}
+  const used=reuse?["Using earlier context: "+reuse]:[];
+  status.textContent="";composer.value="";
+  pushMessage({who:"user",text:question});
   if(lifeRequest){
-   const online=!!hasQuota(),life=window.TallyAskLife;
-   submitting=true;composer.disabled=true;$("preview").disabled=true;composer.value="";
-   resetPreview(false);pushMessage({who:"user",text:question});
+   const life=window.TallyAskLife;
+   wait("Ask Tally is preparing a draft…");
    let model,err="";
-   if(online){
-    status.textContent="Ask Tally is preparing a draft…";
-    try{
-     const {response,data}=await network(payload);renderQuota(data);
-     if(response.ok&&Object.hasOwn(life.spec,data.draft?.type)&&
-      (lifeRequest.type==="auto"||lifeRequest.type===data.draft.type))model=data.draft;
-     else err=({device_limit:"The daily AI limit is reached.",shared_limit:"The shared daily AI limit is reached."})[data.error]||"The AI didn’t return a usable draft.";
-    }catch{err="AI isn’t reachable right now.";}
-   }else err="AI is unavailable or has reached its daily limit.";
+   try{
+    const {response,data}=await network(payload);
+    if(response.ok&&Object.hasOwn(life.spec,data.draft?.type)&&
+     (lifeRequest.type==="auto"||lifeRequest.type===data.draft.type))model=data.draft;
+    else err=data.error==="slow_down"?"Too many requests just now. Try again in a minute.":"The AI didn’t return a usable draft.";
+   }catch{err="AI isn’t reachable right now.";}
    const type=model?.type||lifeRequest.type;
    if(Object.hasOwn(life.spec,type)){
     const existing=lifeRequest.continuing&&conversation.life?.type===type?conversation.life.values:{};
-    const suggestions=life.answer(type,model?.values||{},question,context);
-    conversation.life={type,values:{...existing,...suggestions}};
+    const suggested=life.answer(type,model?.values||{},question,context);
+    conversation.life={type,values:{...existing,...suggested}};
     pushMessage({who:"assistant",text:model?"Check the suggested details below and fill in what’s missing. You can adjust any field before previewing.":err+" You can still fill out the What‑If draft yourself."});
-    if(node.isConnected)renderLife();
+    conversation.showLife();
    }else pushMessage({who:"assistant",text:(err||"I couldn’t identify that scenario.")+" Try naming the change, like replacing a car or starting a new job. Nothing was created."});
-   if(node.isConnected){status.textContent="";submitting=false;composer.disabled=false;$("preview").disabled=false;buttons();}
-   return;
-  }
-  if(report){
-   conversation.prior=prior??null;composer.value="";resetPreview();
-   pushMessage({who:"user",text:question});
-   pushMessage({who:"assistant",text:report.text,report,target});
-   return;
-  }
-  if(scenario){
-   conversation.prior=prior??null;composer.value="";resetPreview();
-   pushMessage({who:"user",text:question});
-   pushMessage({who:"assistant",text:scenario.summary||"Here’s the local comparison. Your saved budget didn’t change.",scenario,target});
+   wait("");
    return;
   }
   conversation.prior=prior??null;
-  const math=payload.topic==="help"?[]:Object.entries(payload.facts).map(([key,value])=>shown[key]+": "+fmt(key,value));
-  submitting=true;composer.disabled=true;$("preview").disabled=true;composer.value="";
-  resetPreview(false);status.textContent="Ask Tally is replying…";
-  pushMessage({who:"user",text:question});
+  if(report){pushMessage({who:"assistant",text:report.text,facts:used,report,target});return;}
+  if(scenario){
+   pushMessage({who:"assistant",text:scenario.summary||"Here’s the local comparison. Your saved budget didn’t change.",facts:used,scenario,target});
+   return;
+  }
+  const math=[...used,...(payload.topic==="help"?[]:Object.entries(payload.facts).map(([key,value])=>shown[key]+": "+fmt(key,value)))];
+  wait("Ask Tally is replying…");
   try{
-   const {response,data}=await network(payload);if(node.isConnected)renderQuota(data);
-   if(response.ok&&typeof data.text==="string"&&data.text.trim()){
-    pushMessage({who:"assistant",text:data.text,facts:math,target});if(node.isConnected)status.textContent="";
-   }else{
-    const message=({device_limit:"You’ve used your seven AI replies for today.",shared_limit:"Tally’s shared daily AI limit is reached.",slow_down:"Too many requests just now. Try again in a minute.",signin_required:"Sign in again to use Ask Tally’s AI."})[data.error]||"I couldn’t answer that just now.";
-    pushMessage({who:"assistant",text:payload.topic==="help"?message:message+" "+wording[payload.status],facts:math,target});if(node.isConnected)status.textContent="";
+   const {response,data}=await network(payload);
+   if(response.ok&&typeof data.text==="string"&&data.text.trim())pushMessage({who:"assistant",text:data.text,facts:math,target});
+   else{
+    const message=({slow_down:"Too many requests just now. Try again in a minute.",signin_required:"Sign in again to use Ask Tally’s AI."})[data.error]||"I couldn’t answer that just now.";
+    pushMessage({who:"assistant",text:payload.topic==="help"?message:message+" "+wording[payload.status],facts:math,target});
    }
   }catch{
    const message="AI isn’t reachable right now.";
-   pushMessage({who:"assistant",text:payload.topic==="help"?message:message+" "+wording[payload.status],facts:math,target});if(node.isConnected)status.textContent="";
-  }finally{if(node.isConnected){submitting=false;composer.disabled=false;$("preview").disabled=false;buttons();}}
- });
- node.addEventListener("toggle",()=>{if(node.open)checkUsage();});
- node.addEventListener("focusin",()=>{if(usage&&Date.parse(usage.resetsAt)<=Date.now()){buttons();checkUsage();}});
- renderHistory();renderLife();buttons();
- if(node.open||node.hasAttribute("data-ask-standalone"))checkUsage();
+   pushMessage({who:"assistant",text:payload.topic==="help"?message:message+" "+wording[payload.status],facts:math,target});
+  }finally{wait("");}
+ }
+ sendBtn.addEventListener("click",send);
+ composer.addEventListener("input",()=>{status.textContent="";});
+ for(const chip of chips)chip.addEventListener("click",()=>{composer.value=chip.textContent;send();});
+ conversation.show=message=>{bubble(message);thread.scrollTop=thread.scrollHeight;$("suggestions").hidden=true;};
+ conversation.showLife=renderLife;conversation.showPending=showPending;
+ renderHistory();renderLife();showPending();
 }
 window.TallyAsk={markup,mount,local,requested};
 })();

@@ -6,7 +6,8 @@
   differ from the original database.
 - Google sign-in with an allow list and an admin page. Every page and API call
   needs a session, apart from the sign-in page and its files.
-- Ask Tally's AI answers come from an Ollama server.
+- Ask Tally's AI answers come from an Ollama server. It opens from a round button
+  on every personal budget screen, sends right away and has no daily limit.
 - Daily database dumps with a tested restore.
 - Budgets, What-Ifs, spending history and the welcome name follow the Google
   account (`server/account-data.mjs`, `web/account-sync.js`), with offline copies.

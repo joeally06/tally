@@ -212,22 +212,19 @@ const viewKey="lewis-budget-view-v1"+(isScenario?":what-if:"+scenarioId:sharedPe
 const mainButtons=new Map([...mainNav.querySelectorAll("[data-tab]")].map(button=>[button.dataset.tab,button]));
 function ensureVisibleTab(){
  const ids=Y.visibleTabs(book.appearance);
- if(tab==="ask"&&askInMore())return;
- if(!ids.includes(tab))tab=tab==="ask"&&ids.includes("analysis")?"analysis":ids[0];
+ if(!ids.includes(tab))tab=ids[0];
 }
 const moreButton=$("#budget-more"),moreSheet=$("#budget-more-sheet"),moreBackdrop=$("#budget-more-backdrop"),moreTabs=$("#budget-more-tabs"),moreHandle=moreSheet.querySelector(".budget-more-handle");
 let moreDrag=null;
 const primaryDefaults=["plan","overview","goals"], defaultTabOrder=Object.keys(Y.mainTabs);
 const compactNav=matchMedia("(max-width:600px)");
-const askInMore=()=>!isScenario&&!householdBudget&&!!window.TallyAsk&&compactNav.matches;
-const overflowName=id=>id==="ask"?"Ask Tally":Y.mainTabs[id];
-const overflowIcon=id=>id==="ask"?"✦":mainButtons.get(id).querySelector("span").textContent;
-const navDescriptions={plan:"What comes in, what’s due, and what’s left",analysis:"Upcoming bills and cash flow checks",overview:"Edit income, bills, spending, and overrides",debt:"Payoff schedules and what-if",expenses:"One-time and temporary charges",goals:"Savings goals and progress",ask:"Budget questions and explanations"};
+const overflowIcon=id=>mainButtons.get(id).querySelector("span").textContent;
+const navDescriptions={plan:"What comes in, what’s due, and what’s left",analysis:"Upcoming bills and cash flow checks",overview:"Edit income, bills, spending, and overrides",debt:"Payoff schedules and what-if",expenses:"One-time and temporary charges",goals:"Savings goals and progress"};
 function phoneTabs(appearance){
  const ids=Y.visibleTabs(appearance);
  const defaults=appearance.tabOrder.every((id,i)=>id===defaultTabOrder[i]);
  const ordered=defaults?[...primaryDefaults.filter(id=>ids.includes(id)),...ids.filter(id=>!primaryDefaults.includes(id))]:ids;
- return [ordered.slice(0,3),[...ordered.slice(3),...(askInMore()?["ask"]:[])]];
+ return [ordered.slice(0,3),ordered.slice(3)];
 }
 function resetMoreDrag(){
  const id=moreDrag?.id;
@@ -261,7 +258,7 @@ function refreshNavigation(){
   b.dataset.phoneGroup=primary.includes(id)?"primary":"extra";
   b.style.setProperty("--phone-order",String(primary.indexOf(id)));
  }
- moreTabs.innerHTML=extra.map(id=>'<button type="button" data-more-target="'+id+'"><span aria-hidden="true" class="budget-more-icon">'+overflowIcon(id)+'</span><span class="budget-more-label"><strong>'+overflowName(id)+'</strong><small>'+navDescriptions[id]+'</small></span><span aria-hidden="true" class="budget-more-arrow">›</span></button>').join("");
+ moreTabs.innerHTML=extra.map(id=>'<button type="button" data-more-target="'+id+'"><span aria-hidden="true" class="budget-more-icon">'+overflowIcon(id)+'</span><span class="budget-more-label"><strong>'+Y.mainTabs[id]+'</strong><small>'+navDescriptions[id]+'</small></span><span aria-hidden="true" class="budget-more-arrow">›</span></button>').join("");
  if(!extra.length)closeMore();
  moreButton.hidden=!extra.length;
  moreSelection();
@@ -298,8 +295,7 @@ moreBackdrop.addEventListener("click",()=>closeMore(true));
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!moreSheet.hidden){e.preventDefault();closeMore(true);}});
 compactNav.addEventListener("change",e=>{
  if(!e.matches)closeMore();
- const was=tab;ensureVisibleTab();refreshNavigation();
- if(was==="ask"||tab==="analysis"){render();return;}
+ ensureVisibleTab();refreshNavigation();
  if(["plan","overview"].includes(tab))refreshBudgetView();
 });
 function rememberView(){
@@ -309,7 +305,7 @@ function chooseOpeningView(){
  if(book.appearance.openingView==="last"){
   try{
    const saved=JSON.parse(localStorage.getItem(viewKey)||"null"),count=M.periodCount(state);
-   if(saved?.year===book.active&&(Object.hasOwn(Y.mainTabs,saved.tab)||saved.tab==="ask"&&askInMore())){
+   if(saved?.year===book.active&&Object.hasOwn(Y.mainTabs,saved.tab)){
     tab=saved.tab;ensureVisibleTab();
     watchMode=saved.watchMode==="week"?"week":"single";
     upcomingDays=saved.upcomingDays===30?30:14;
@@ -627,7 +623,7 @@ function refreshTabPreview(){
   (extra.length?'<span>More</span>':"");
  const overflow=$("#main-tab-more-preview");
  overflow.hidden=!extra.length;
- overflow.textContent=extra.length?"In More: "+extra.map(overflowName).join(", "):"";
+ overflow.textContent=extra.length?"In More: "+extra.map(id=>Y.mainTabs[id]).join(", "):"";
 
 }
 function refreshTabControls(){
@@ -1208,11 +1204,7 @@ function analysis(calc){
  return title("Analysis","See where your budget is tight and what’s coming due.")+
   '<div class="analysis-cards">'+card(heading("Cash-flow watch",watchButtons)+watch+
    '<p class="hint analysis-foot">Based on planned income and spending, not your bank balance or payments already made.</p>',"cash-watch")+timingCard+
-  card(heading("Upcoming bills",billButtons)+list,"upcoming-bills")+budgetCheckup(calc,hasEntries)+(!isScenario&&!householdBudget&&!askInMore()?(window.TallyAsk?.markup()||""):"")+'</div>';
-}
-function ask(){
- return title("Ask Tally","Get help understanding your budget or finding your way around Tally.")+
-  '<div class="analysis-cards">'+(window.TallyAsk?.markup({standalone:true})||"")+'</div>';
+  card(heading("Upcoming bills",billButtons)+list,"upcoming-bills")+budgetCheckup(calc,hasEntries)+'</div>';
 }
 function billForm(b={}){return form("bill",'<div class=grid>'+field("name","Bill name",b.name,'type=text required maxlength=80 class=full')+field("amount","Monthly amount",b.amount,'type=number required min=0 step=.01 inputmode=decimal')+field("day","Due day (1–31)",b.day,'type=number required min=1 max=31 step=1 inputmode=numeric')+'</div>'+actions(b.id?"Save bill":"Add bill"),b.id);}
 function billOverrideForm(period,calc){
@@ -1597,13 +1589,24 @@ function openAskTarget(target){
  const destination=({period:"plan",loan:"debt",goal:"goals",spending:"overview","review-bills":"overview","review-income":"overview","review-checkup":"analysis"})[target.kind];
  if(!destination)return "This link is no longer available.";
  if(!tabs.includes(destination))return "That tab is hidden. Show it in Settings → Appearance → Main tabs.";
+ // Asked only once the link is known to lead somewhere.
+ const kept="Your unsaved edits are still there.";
+ const leave=()=>{
+  if(!hasDraftInputs())return true;
+  if(!confirm("Leave this screen and discard unsaved edits?"))return false;
+  // Cleared now, so the tab switch does not ask a second time.
+  for(const el of dirtyBudgetControls())el.form?.reset();
+  return true;
+ };
  const activate=()=>{tab=destination;closeMore();render();rememberView();window.scrollTo(0,0);};
  if(["spending","review-bills","review-income"].includes(target.kind)){
+  if(!leave())return kept;
   setupPane=({spending:"spending","review-bills":"bills","review-income":"income"})[target.kind];
   activate();root.querySelector("[data-setup-screen="+setupPane+"] h1")?.focus({preventScroll:true});
   return "";
  }
  if(target.kind==="review-checkup"){
+  if(!leave())return kept;
   switchBudgetTab("analysis");
   const panel=root.querySelector(".budget-checkup");if(panel){panel.open=true;panel.querySelector("summary")?.focus();}
   return "";
@@ -1613,6 +1616,7 @@ function openAskTarget(target){
   const date=Date.parse(target.date);
   const range=M.periodRanges(state).find(x=>date>=x.a&&date<=x.b);
   if(!range)return "That date isn’t in the selected budget year.";
+  if(!leave())return kept;
   which="single-"+range.i;rangeAnchor=range.i;weekOffset=0;cashPane="dates";
   activate();
   (root.querySelector(".cash-date-control summary")||$("#range"))?.focus({preventScroll:true});
@@ -1620,6 +1624,7 @@ function openAskTarget(target){
  }
  const kind=target.kind,items=kind==="loan"?state.loans:state.goals;
  if(!items.some(entry=>entry.id===target.id))return "That item isn’t in this budget anymore.";
+ if(!leave())return kept;
  switchBudgetTab(destination);
  const form=[...root.querySelectorAll('form[data-form="'+kind+'"]')].find(x=>x.dataset.id===target.id);
  if(form){
@@ -1710,7 +1715,7 @@ function render(){
  const c=M.calculate(state,localToday());
  const match=matchRange(which);
  if(rangeAnchor>=c.periods.length||match&&+match[2]>=rangeCount(match,c.periods.length)){which="annual";rangeAnchor=0;weekOffset=0;}
- root.innerHTML=({plan,analysis,overview,debt,expenses,goals,ask}[tab])(c);
+ root.innerHTML=({plan,analysis,overview,debt,expenses,goals}[tab])(c);
  if(tab==="plan"){
   mountCashHome(c);
   if(spending){
@@ -1730,18 +1735,39 @@ function render(){
   root.querySelectorAll("details[data-keep-open]").forEach(x=>{if(expanded.has(x.dataset.keepOpen))x.open=true;});
  }
  root.dataset.tab=tab;
- const stateSnapshot=state;
- if((tab==="analysis"||tab==="ask")&&!isScenario&&!householdBudget)window.TallyAsk?.mount(root.querySelector(".ask-tally"),{M,s:state,calc:c,today:localToday(),year:book.active,budgetId:"personal",navigate:openAskTarget,saveLife:(name,type,values)=>saveAskLife(stateSnapshot,name,type,values)});
+ syncAsk();
  updateHistoryControls();
  for(const b of mainButtons.values())b.setAttribute("aria-selected",String(!b.hidden&&b.dataset.tab===tab));
  moreSelection();
 }
+const askFab=$("#ask-fab"),askPanel=$("#ask-panel");
+let askKey="",askSource=null;
+// Ask Tally reads the budget as it was mounted, so rebuild it after any change.
+function syncAsk(){
+ askFab.hidden=!window.TallyAsk||isScenario||householdBudget;
+ if(askFab.hidden){askPanel.close();return;}
+ if(!askPanel.open)return;
+ // Edits change the budget object in place, so compare what is in it.
+ const key=book.active+" "+localToday()+" "+JSON.stringify(state);
+ // A restored backup can swap in an identical copy, which saving would still refuse.
+ if(key===askKey&&state===askSource)return;
+ askKey=key;
+ const source=askSource=state,body=$("#ask-panel-body"),typed=body.querySelector("textarea")?.value||"";
+ body.innerHTML=window.TallyAsk.markup();
+ window.TallyAsk.mount(body.firstElementChild,{M,s:source,calc:M.calculate(source,localToday()),today:localToday(),year:book.active,budgetId:"personal",
+  navigate:target=>{
+   askPanel.close();const issue=openAskTarget(target);if(issue)askPanel.showModal();return issue;},
+  saveLife:(name,type,values)=>saveAskLife(source,name,type,values)});
+ body.querySelector("textarea").value=typed;
+}
+askFab.addEventListener("click",()=>{askPanel.showModal();syncAsk();});
+$("#ask-close").addEventListener("click",()=>askPanel.close());
 wideScreen.addEventListener("change", event=>{
  const backup=root.querySelector(".backup-options");
  if(backup)backup.open=!event.matches;
 });
 function switchBudgetTab(id,fromMore=false){
- if(id==="ask"?!askInMore():!Object.hasOwn(Y.mainTabs,id))return;
+ if(!Object.hasOwn(Y.mainTabs,id))return;
  if(tab==="overview"&&compactNav.matches){
   if(id===tab){if(setupPane!=="home")root.querySelector('[data-setup-screen="'+setupPane+'"] [data-setup-action=home]')?.click();return;}
   if(hasDraftInputs()&&!confirm("Leave Setup and discard unsaved edits?"))return;
