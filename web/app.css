@@ -70,9 +70,7 @@ form[data-form=bill-override] label[hidden]{display:none}
   .workspace-grid > *, .workspace-grid > div > * { min-width:0; }
   .workspace-grid > .card, .workspace-grid > div > .card:first-child { margin-top:0; }
   .plan-detail { grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr); margin-top:1rem; }
-  .overview-columns { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
   .debt-columns { grid-template-columns:minmax(0,1.18fr) minmax(0,1fr); }
-  .extras-columns { grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); }
   button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
     outline:2px solid var(--blue); outline-offset:2px;
   }
@@ -84,9 +82,7 @@ form[data-form=bill-override] label[hidden]{display:none}
 
 /* Compact desktop Plan and Overview; narrow screens retain the original controls. */
 .excel-export { flex-shrink:0; font-size:.85rem; padding-inline:.6rem; }
-.annual-table-wrap, .bill-desktop, .bill-column-labels,
-.backup-options > summary { display:none; }
-.backup-options { padding:0; border:0; }
+.annual-table-wrap, .bill-desktop, .bill-column-labels { display:none; }
 @media (min-width: 1000px) {
   #screen[data-tab=plan] { display:flex; flex-direction:column; }
   #screen[data-tab=plan] > .desktop + .plan-detail { margin-top:1rem; }
@@ -118,12 +114,8 @@ form[data-form=bill-override] label[hidden]{display:none}
   .bill-desktop > :nth-child(2), .bill-column-labels > :nth-child(2) { text-align:right; }
   .bill-desktop > :last-child, .bill-column-labels > :last-child { text-align:right; }
   .bill-entry .danger { margin:.4rem 0; }
-  .backup-card { margin-top:.3rem; padding:.45rem 1rem; }
-  .backup-options > summary { display:list-item; }
-  .backup-options > .row { display:none; }
 }
 
-.backup-options > .row { margin-top:0; }
 
 /* Windows-only budget menu and appearance settings. */
 #budget-menu { white-space:nowrap; }
@@ -167,8 +159,8 @@ input, select, nav { background:var(--paper); border-color:var(--border); }
 :where(button,input,select,summary):focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
 @media(min-width:1000px) {
   :is(:root,.dashboard-preview)[data-layout=stacked] main { max-width:66rem; }
-  :is(:root,.dashboard-preview)[data-layout=stacked] .overview-columns, :is(:root,.dashboard-preview)[data-layout=stacked] .debt-columns,
-  :is(:root,.dashboard-preview)[data-layout=stacked] .extras-columns, :is(:root,.dashboard-preview)[data-layout=stacked] .plan-detail,
+  :is(:root,.dashboard-preview)[data-layout=stacked] .debt-columns,
+  :is(:root,.dashboard-preview)[data-layout=stacked] .plan-detail,
   :is(:root,.dashboard-preview)[data-layout=stacked] #screen > .desktop { grid-template-columns:minmax(0,1fr); }
   :is(:root,.dashboard-preview)[data-layout=compact] main { padding-block-start:.85rem; }
   :is(:root,.dashboard-preview)[data-layout=compact] .card { padding:.65rem .8rem; }
@@ -800,6 +792,9 @@ body[data-tally-mode=phone] #budget-menu {
   min-height:44px; padding:.7rem .8rem; font-size:.925rem; overflow-wrap:anywhere;
 }
 .cash-date-options { padding:.05rem .8rem .8rem; }
+#screen[data-tab=overview] :is(.setup-hub,[data-setup-screen]) { max-inline-size:60rem; }
+.how-it-works { border:0; padding:0; margin:.35rem 0 .6rem; }
+.how-it-works > summary { color:var(--muted); font-size:.9rem; min-height:44px; padding-block:.6rem; }
 .setup-links { display:grid; gap:.55rem; }
 .setup-link {
   width:100%; display:flex; align-items:center; justify-content:space-between; gap:.65rem;

@@ -91,7 +91,7 @@ function makeNext(source,year,copy){
 }
 const rolloverGroups=Object.freeze({
  income:"Income amounts and pay schedules",categories:"Spending categories and amounts",bills:"Recurring bills",loans:"Continuing loans",
- expenses:"Extras scheduled in the new year",goals:"Unfinished goals and saved progress"
+ expenses:"One-time costs scheduled in the new year",goals:"Unfinished goals and saved progress"
 });
 function guidedNext(source,year,choices,today){
  const next=makeNext(source,year,false),src=makeNext(source,year,true);

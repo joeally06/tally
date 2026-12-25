@@ -123,7 +123,7 @@ function buildPlan(original,year,draft,idFactory=uid){
  placeField(next,next.fields,"income",details,idFactory);
  if(bill){
   if(next.bills.length>=300)throw Error("This budget already has 300 monthly bills.");
-  if(next.bills.some(b=>b.name.trim().toLowerCase()===bill.name.toLowerCase()&&+b.day===bill.day))throw Error("This bill is already listed on that due day. Use Setup to edit it.");
+  if(next.bills.some(b=>b.name.trim().toLowerCase()===bill.name.toLowerCase()&&+b.day===bill.day))throw Error("This bill is already listed on that due day. Use Bills & pay to edit it.");
   let id="quick-"+idFactory();
   if(next.bills.some(b=>b.id===id))throw Error("Try saving again so Tally can pick a new entry ID.");
   next.bills.push({id,...bill});
@@ -159,7 +159,7 @@ function render(ctx){
  const dayAttrs={type:"number",inputmode:"numeric",min:"1",max:"31",step:"1",placeholder:"1 to 31"};
  const describe=()=>({
   1:["Set up your paycheck","Set your usual take-home pay and the dates you’ll actually get paid."],
-  2:["Add a recurring bill","Start with one monthly bill. You can add the rest later in Setup."],
+  2:["Add a recurring bill","Start with one monthly bill. You can add the rest later in Bills & pay."],
   3:review?["Review your first budget period","Nothing is added until you save this setup."]:["Plan everyday spending","Add one category you use often, or skip for now."]
  })[step];
  function draw(focus=true){
@@ -215,13 +215,13 @@ function render(ctx){
       el("p",{},"First paycheck: "+nice(p.first)),
       el("p",{},p.bill?p.bill.name+" · "+money(M.cents(p.bill.amount))+" on day "+p.bill.day:"No bill yet"),
       el("p",{},p.spending?p.spending.name+" · "+money(M.cents(p.spending.amount))+" per "+M.cadenceUnit(state):"No everyday spending category yet")),
-     el("p",{class:"hint"},"Add more income, bills, and categories any time in Setup."));
+     el("p",{class:"hint"},"Add more income, bills, and categories any time in Bills & pay."));
    }catch(e){showError(e);}
   }
   const actions=el("div",{class:"controls quickstart-actions"});
   if(step>1||review)actions.append(button("Back",()=>{if(review)review=false;else step--;draw();}));
   if(!review&&step>1)actions.append(button("Skip for now",()=>{if(step===2){skipBill=true;step++;}else{skipSpend=true;review=true;}draw();}));
-  const done=el("button",{type:"submit",class:"primary"},review?"Save and open Cash Flows":step===3?"Review":"Continue");
+  const done=el("button",{type:"submit",class:"primary"},review?"Save and open Home":step===3?"Review":"Continue");
   actions.append(done);form.append(error,actions);
   form.addEventListener("submit",e=>{
    e.preventDefault();e.stopPropagation();

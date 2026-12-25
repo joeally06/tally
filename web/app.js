@@ -19,6 +19,7 @@ const card=(x,c="")=>'<section class="card '+c+'">'+x+"</section>";
 const line=(x,y)=>'<div class="row line"><span>'+x+"</span><strong>"+y+"</strong></div>";
 const metric=(x,y)=>'<div class="metric"><span>'+x+"</span><strong>"+y+"</strong></div>";
 const field=(name,label,value,attrs='type="number" min="0" step=".01" inputmode="decimal"')=>'<label>'+label+'<input name="'+name+'" '+attrs+' value="'+esc(value)+'"></label>';
+const howItWorks=(key,text)=>'<details class="how-it-works" data-keep-open="how-'+esc(key)+'"><summary>How this works</summary><p class="hint">'+text+'</p></details>';
 const heading=(s,amount)=>'<div class=row><h2>'+s+"</h2>"+(amount||"")+"</div>";
 const actions=(label="Save")=>'<div class=controls><button class=primary type=submit>'+label+"</button></div>";
 const form=(kind,body,id="")=>'<form data-form="'+kind+'" data-id="'+esc(id)+'">'+body+"</form>";
@@ -31,7 +32,7 @@ const sharedPersonal=budgetScope==="shared-personal",householdBudget=budgetScope
 let cloudControl=null;
 let state=M.blank(),tab="plan",which="single-0",rangeAnchor=0,weekOffset=0,timeout;
 let watchMode="single", upcomingDays=14, homeView="list", setupPane="home";
-const setupPanes={income:"Income & pay schedules",bills:"Monthly bills",spending:"Needs & discretionary",overrides:"Period overrides"};
+const setupPanes={income:"Income & pay schedules",bills:"Monthly bills",spending:"Needs & discretionary",costs:"One-time costs",overrides:"Period overrides"};
 const matchRange=value=>/^(week|single|pair)-(\d+)$/.exec(value);
 const budgetCadence=()=>M.budgetCadence(state);
 const rangeCount=(match,count)=>match[1]==="week"?(budgetCadence()==="biweekly"?count*2:0):count;
@@ -209,17 +210,13 @@ function setupWelcome(after){
 const mainNav=document.querySelector("nav[aria-label='Budget sections']");
 const mainButtons=new Map([...mainNav.querySelectorAll("[data-tab]")].map(button=>[button.dataset.tab,button]));
 // Four tabs; two of them hold two screens each.
-const sections={overview:[["overview","Bills & pay"],["expenses","One-time costs"]],goals:[["goals","Goals"],["debt","Debt"]]};
+const sections={goals:[["goals","Goals"],["debt","Debt"]]};
 const navTab=id=>Object.keys(sections).find(key=>sections[key].some(([x])=>x===id))||id;
 const sectionSwitch=id=>{
  const list=sections[navTab(id)];
  return list?'<div class="section-switch" role="group" aria-label="Section">'+list.map(([x,name])=>
   '<button type="button" data-section="'+x+'" aria-pressed="'+String(x===id)+'">'+esc(name)+'</button>').join("")+'</div>':"";
 };
-const compactNav=matchMedia("(max-width:600px)");
-compactNav.addEventListener("change",()=>{
- if(["plan","overview"].includes(tab))refreshBudgetView();
-});
 function setRange(mode,i){
  which=mode+"-"+i;rangeAnchor=mode==="week"?Math.floor(i/2):i;weekOffset=mode==="week"?i%2:0;
 }
@@ -378,16 +375,18 @@ function recordEdit(label){
   h.current=after;
  }
 }
+function isEdited(el){
+ if(["file","button","submit","password","hidden"].includes(el.type))return false;
+ if(el.type==="checkbox"||el.type==="radio")return el.checked!==el.defaultChecked;
+ if(el.tagName==="SELECT"){
+  const def=[...el.options].find(o=>o.defaultSelected)||el.options[0];
+  return !!def&&def.value!==el.value;
+ }
+ return el.value!==el.defaultValue;
+}
+// Unsaved budget edits. The What-If comparison changes nothing, so it never counts.
 function dirtyBudgetControls(){
- return [...root.querySelectorAll('form[data-form]:not([data-form="trial"]) :is(input,select,textarea)')].filter(el=>{
-  if(el.disabled||["file","button","submit","password","hidden"].includes(el.type))return false;
-  if(el.type==="checkbox"||el.type==="radio")return el.checked!==el.defaultChecked;
-  if(el.tagName==="SELECT"){
-   const def=[...el.options].find(o=>o.defaultSelected)||el.options[0];
-   return !!def&&def.value!==el.value;
-  }
-  return el.value!==el.defaultValue;
- });
+ return [...root.querySelectorAll('form[data-form]:not([data-form="trial"]) :is(input,select,textarea)')].filter(el=>!el.disabled&&isEdited(el));
 }
 const hasDraftInputs=()=>dirtyBudgetControls().length>0;
 const hasUnfinishedWork=()=>spending?.dirty()||quickDraft||!!draftText.value||hasDraftInputs()||JSON.stringify(state)!==yearHistory().current||
@@ -848,7 +847,6 @@ function trialResult(v){
   }).join("");
  }).join("");
 }
-const wideScreen=window.matchMedia("(min-width: 1000px)");
 const exportExcel=(c)=>'<button type="button" class="excel-export '+c+'" data-export-excel>Export for Excel</button>';
 function periodItems(p){
  return p.items.map(x=>line(date(x.t)+" · "+esc(x.name)+(x.expenseType?" ("+x.expenseType+")":"")+
@@ -996,7 +994,7 @@ function analysis(calc){
   option("upcoming-days",14,"14 days",upcomingDays===14)+option("upcoming-days",30,"30 days",upcomingDays===30)+'</div>';
  let watch;
  if(!tightest)watch='<p class="hint">No upcoming budget periods in this year.</p>';
- else if(!hasEntries)watch='<p class="hint">Add income or bills in Setup to see a cash-flow forecast.</p>';
+ else if(!hasEntries)watch='<p class="hint">Add income or bills in Bills &amp; pay to see a cash-flow forecast.</p>';
  else{
   const p=tightest,items=[...p.items].sort((a,b)=>b.paid-a.paid||a.t-b.t).slice(0,2);
   const status=p.net<0?"Projected shortfall":p.net===0?"Nothing left in this range":"Projected amount left";
@@ -1117,18 +1115,19 @@ function renderCategorySettings(){
  labelInitial=live?formSnapshot(live):null;
 }
 function refreshBudgetView(skip=null){
-  const draft=new Map();
-  for(const f of root.querySelectorAll("form[data-form]")){
-   const key=f.dataset.form+":"+f.dataset.id;
-   if(key===skip)continue;
-   draft.set(key,[...f.elements].filter(el=>el.name&&["INPUT","SELECT","TEXTAREA"].includes(el.tagName)&&el.type!=="file").map(el=>[el.name,el.value]));
+  // Only what was actually edited is carried over; untouched fields take their new defaults.
+  const draft=new Map(),keyOf=f=>f.dataset.form+":"+f.dataset.id;
+  // Includes fields switched off for now, and the What-If comparison.
+  for(const el of [...root.querySelectorAll('form[data-form] :is(input,select,textarea)')].filter(isEdited)){
+   const key=keyOf(el.form);
+   if(key!==skip)draft.set(key,[...(draft.get(key)||[]),[el.name,el.value]]);
   }
   render();
   for(const f of root.querySelectorAll("form[data-form]")){
-   const values=draft.get(f.dataset.form+":"+f.dataset.id)||[];
-   for(const [key,value] of values){const input=f.elements.namedItem(key);if(input)input.value=value;}
+   for(const [name,value] of draft.get(keyOf(f))||[]){const input=f.elements.namedItem(name);if(input)input.value=value;}
    if(f.dataset.form==="base"&&f.elements.start)updateBudgetStartRange(f.elements.start);
-   const select=f.querySelector('select[name="action"]');if(select)select.dispatchEvent(new Event("change",{bubbles:true}));
+   // Show and enable the fields that go with each restored choice.
+   for(const select of f.querySelectorAll('select:is([name="action"],[name="repeat"],[name="mode"])'))select.dispatchEvent(new Event("change",{bubbles:true}));
   }
 }
 function saveCategories(data,msg,focusId,focusAction){
@@ -1238,17 +1237,13 @@ function overview(calc){
     form("override",budgetInputs(calc.fields,o,k)+actions("Save period"),k))+
    nested("bill","Move or skip a bill",billOverrideForm(p,calc))+"</details>";
  }).join(""));
- const backup=card('<details class="backup-options" data-keep-open="backup"'+(wideScreen.matches?"":" open")+'><summary>Backup &amp; privacy</summary>'+heading("Backup & privacy")+'<p class=hint>Your budget is saved to your account and kept on this device for offline use. A backup file is a separate copy you control. Exported files aren’t password-protected. Restoring a backup replaces only the matching budget years after you confirm.</p><div class=controls><button id=export>Export backup</button><label>Restore backup<input id=import type=file accept=".json,application/json"></label></div></details>',"backup-card");
- if(!compactNav.matches)return title("Bills & pay","Set your usual take-home pay, allocations and bill dates.")+frequencyControl+
-  '<div class="workspace-grid overview-columns"><div>'+card(heading("Budget defaults",labelsButton)+form("base",startField+
-  budgetInputs(calc.fields,state,"base")+actions("Save defaults")))+monthlyBills+"</div>"+overrides+"</div>"+backup;
-
  const nIncome=calc.fields.filter(f=>f.kind==="income"&&!f.hidden).length,nSpend=calc.fields.filter(f=>f.kind!=="income"&&!f.hidden).length;
- const nBills=state.bills.length;
+ const nBills=state.bills.length,nCosts=state.expenses.length;
  const rows=[
   ["income",nIncome+" "+(nIncome===1?"income source":"income sources")+" · Edit dates and amounts"],
   ["bills",nBills+" "+(nBills===1?"recurring bill":"recurring bills")+" · Edit due days and amounts"],
   ["spending",nSpend+" "+(nSpend===1?"category":"categories")+" · Set your usual amounts"],
+  ["costs",nCosts+" one-time or temporary "+(nCosts===1?"expense":"expenses")],
   ["overrides","Change one period, move or skip a bill"]
  ];
  const route=(id,text)=>'<button type="button" class="setup-link" data-setup-action="'+id+'"><span><strong>'+
@@ -1259,12 +1254,13 @@ function overview(calc){
   bills:monthlyBills,
   spending:card(heading("Planned spending",'<button type="button" data-open-categories>Edit labels</button>')+
    form("base",budgetInputs(calc.fields.filter(f=>f.kind!=="income"),state,"base").replace('hidden-base','hidden-spending')+actions("Save spending"),"spending")),
+  costs:expenses(calc),
   overrides
  };
  const back='<button class="setup-back" type="button" data-setup-action="home">Back to Bills &amp; pay</button>';
  return '<div class="setup-hub"'+(setupPane==="home"?"":" hidden")+'>'+title("Bills & pay","Change one part of your budget at a time.")+
   frequencyControl+'<div class="setup-links">'+rows.map(([id,text])=>route(id,text)).join("")+'</div>'+
-  '<button type="button" class="setup-backup" data-open-backups>Sync &amp; Backups</button></div>'+
+  '<button type="button" class="setup-backup" data-open-backups>'+(isScenario?"Reset":"Sync &amp; Backups")+'</button></div>'+
   Object.entries(panels).map(([id,html])=>'<section data-setup-screen="'+id+'"'+(setupPane===id?"":" hidden")+'>'+back+'<h1 tabindex="-1">'+setupPanes[id]+'</h1>'+html+'</section>').join("");
 }
 function loanForm(l={}){
@@ -1290,10 +1286,10 @@ function goalForm(g={}){
   field("deadline","Target date (optional)",g.deadline,'type=date')+
   '<label>Contribution rule<select name="mode"><option value="fixed"'+(!isPercent?' selected':'')+'>Fixed amount</option><option value="percent"'+(isPercent?' selected':'')+'>Percentage of what’s left</option></select></label>'+
   control("fixed","Amount per "+currentUnit(),g.fixed,!isPercent,1000000000)+control("percent","Percentage of money left",g.percent,isPercent,100)+
-  '</div><p class="hint">Percentage goals share what’s left after bills, normal spending, and fixed goal contributions. If nothing’s left, the suggestion is $0.</p>'+
-  '<div class="compact-checks goal-switches"><label><input type="checkbox" name="include"'+(g.include?' checked':'')+'> Include in Cash Flows</label>'+
+  '</div>'+
+  '<div class="compact-checks goal-switches"><label><input type="checkbox" name="include"'+(g.include?' checked':'')+'> Include in my plan</label>'+
   (g.id?'<label><input type="checkbox" name="paused"'+(g.paused?' checked':'')+'> Pause future contributions</label>':'')+'</div>'+
-  '<p class="hint">Track-only is the default. Including a goal in Cash Flows reserves money on paper; it doesn’t move money. Log contributions separately to count toward the target.</p>'+
+  howItWorks("goal-"+(g.id||"new"),"Percentage goals share what’s left after bills, normal spending, and fixed goal contributions. If nothing’s left, the suggestion is $0. Track-only is the default. Including a goal in your plan reserves money on paper; it doesn’t move money. Log contributions separately to count toward the target.")+
   actions(g.id?"Save goal":"Add goal"),g.id);
 }
 function goalEntryForm(g,calc,today){
@@ -1310,7 +1306,7 @@ function goalEntryForm(g,calc,today){
  return form("goal-log",'<div class="grid"><label>Budget period<select name="period">'+options+'</select></label>'+
   '<label>What happened<select name="action"><option value="amount">Set money aside</option><option value="skip">Skipped this period</option><option value="clear">Clear the entry</option></select></label>'+
   field("amount","Actual amount",'','type=number min=.01 max=1000000000 step=.01 inputmode=decimal required')+
-  '</div><p class="hint">One entry per budget period. You can skip a future period, but only record money already set aside. Clearing an entry leaves it unlogged.</p>'+actions("Save contribution"),g.id);
+  '</div>'+howItWorks("log-"+g.id,"One entry per budget period. You can skip a future period, but only record money already set aside. Clearing an entry leaves it unlogged.")+actions("Save contribution"),g.id);
 }
 function syncGoalInputs(f,changed){
  if(f.dataset.form==="goal"){
@@ -1340,7 +1336,7 @@ function goals(calc){
  const cards=calc.goalProgress.map(({goal:g,saved,target,left,count,next,logs})=>{
   const percent=Math.min(100,Math.floor(saved*100/target));
   const due=g.deadline?date(Date.parse(g.deadline))+" "+g.deadline.slice(0,4):"No deadline";
-  const flags=[g.include?"Included in Cash Flows":"Track only",g.paused?"Paused":"",left===0?"Goal reached":g.deadline&&g.deadline<today?"Past target date":""].filter(Boolean).join(" · ");
+  const flags=[g.include?"Included in plan":"Track only",g.paused?"Paused":"",left===0?"Goal reached":g.deadline&&g.deadline<today?"Past target date":""].filter(Boolean).join(" · ");
   const remaining=left?line("Still needed",usd(left)):line("Still needed",usd(0));
   const pacing=g.deadline&&left&&!g.paused&&count?
    '<p class="hint">To reach the target: about <strong>'+usd(Math.ceil(left/count))+'</strong> per remaining budget period ('+count+' left in this year). This doesn’t change your rule.</p>':"";
@@ -1359,13 +1355,14 @@ function goals(calc){
     '<button type="button" class="danger" data-remove="goal" data-id="'+esc(g.id)+'">Remove goal</button></details></details>',"goal-card");
  }).join("");
  return title("Goals & debt","Set a target, choose how to contribute, and track what you actually set aside.")+
-  '<div class="goal-cards">'+cards+card('<details data-keep-open="add-goal"'+(cards?"":" open")+'><summary>Add a goal</summary>'+goalForm()+'</details>',"goal-card add-goal")+'</div>';
+  '<div class="goal-cards">'+cards+(cards?"":card('<p class="hint">No goals yet.</p>',"goal-card"))+card('<details data-keep-open="add-goal"><summary>Add a goal</summary>'+goalForm()+'</details>',"goal-card add-goal")+'</div>';
 }
 function debt(){
  return title("Debt","Track loan payments, payoff timelines and one-time extras.")+'<div class="workspace-grid debt-columns">'+
- card(heading("Your loans")+'<p class=hint>Use the lender’s required payment, or leave it blank and enter the term for an estimate. Interest is estimated using the annual rate divided by 52, 26 or 12 payments. Check your lender’s terms before changing how you pay.</p>'+
+ card(heading("Your loans")+howItWorks("loans","Use the lender’s required payment, or leave it blank and enter the term for an estimate. Interest is estimated using the annual rate divided by 52, 26 or 12 payments. Check your lender’s terms before changing how you pay.")+
+ (state.loans.length?"":'<p class="hint">No loans yet.</p>')+
  state.loans.map(l=>{const rows=M.schedule(l),last=rows.at(-1),payoff=l.whatIfStopAfter?"Scenario ends "+esc(l.whatIfStopAfter):last?(last.bal===0?date(last.t)+" "+new Date(last.t).getUTCFullYear():"Beyond 30 years"):"Check loan setup";return '<details><summary>'+esc(l.name)+' · '+usd(M.cents(l.balance))+' · '+cadenceLabels[M.frequency(l.frequency)]+'<span class="loan-payoff">Estimated payoff: <strong>'+payoff+'</strong></span></summary>'+loanForm(l)+(last?line("Projected interest",usd(sum(rows,"interest")))+form("extra",'<div class=grid><label>Payment date<select name=due>'+extraDates(l,rows)+'</select></label>'+field("value","One-time extra","",'type=number required min=0 step=.01 inputmode=decimal')+'</div><p class=hint>Enter 0 to remove a saved extra. If the payment date moves, the extra counts at the next scheduled payment, if any.</p>'+actions("Save one-time extra"),l.id)+'<details><summary>Amortization schedule</summary><p class="hint amort-scroll-hint">Swipe or scroll to see all columns.</p><div class="scroll amort-scroll" role="region" aria-label="Amortization table" tabindex="0"><table class="amort"><thead><tr><th scope="col">Date</th><th scope="col">Payment</th><th scope="col">Extra</th><th scope="col">Interest</th><th scope="col">Balance</th></tr></thead><tbody>'+rows.map(r=>"<tr><td>"+M.iso(r.t)+"</td><td>"+usd(r.paid)+"</td><td>"+usd(r.additional)+"</td><td>"+usd(r.interest)+"</td><td>"+usd(r.bal)+"</td></tr>").join("")+"</tbody></table></div></details>":'<p class=hint>Check the payment, term and due date. The payment plus extra must cover the interest and reduce principal.</p>')+'<button class=danger data-remove=loan data-id="'+l.id+'">Remove loan</button></details>';}).join("")+
- '<details'+(state.loans.length?"":" open")+'><summary>Add a loan</summary>'+loanForm()+"</details>")+whatIf()+"</div>";
+ '<details data-keep-open="add-loan"><summary>Add a loan</summary>'+loanForm()+"</details>")+whatIf()+"</div>";
 }
 function expenseForm(e={}){
  const today=localToday(),suggested=today<state.start?state.start:today;
@@ -1382,7 +1379,7 @@ function expenseExtraForm(e){
  const saved=e.extraPayment,mode=saved?.mode||"amount",applied=M.expensePayoff(e);
  const status=saved?(applied.paid?line("Extra on "+esc(saved.date),usd(applied.paid)):'<p class=hint>No later charges remain for this extra payment to cover.</p>'):"";
  const options=[["amount","Enter an extra amount"],["full","Pay remaining in full"],...(saved?[["none","Remove extra payment"]]:[])];
- return '<details><summary>One-time extra payment'+(saved?" · saved":"")+'</summary>'+status+
+ return '<details data-keep-open="extra:'+esc(e.id)+'"><summary>One-time extra payment'+(saved?" · saved":"")+'</summary>'+status+
   form("expense-extra",'<div class=grid><label>Payment option<select name="mode">'+options.map(([k,n])=>'<option value="'+k+'"'+(k===mode?' selected':'')+'>'+n+'</option>').join("")+'</select></label>'+
    '<label>Payment date<input name="date" type="date" required max="'+esc(e.endDate)+'" value="'+esc(saved?.date||e.date)+'"></label>'+
    '<label'+(mode==="full"?' hidden':'')+'>Extra amount<input name="amount" type="number" min=".01" max="1000000000" step=".01" inputmode="decimal" value="'+esc(saved?.amount)+'"'+(mode==="full"?' disabled':' required')+'></label></div>'+
@@ -1402,12 +1399,12 @@ function expenses(calc){
     charges.length+(charges.length===1?" charge":" charges")+" in this budget · "+usd(sum(charges,"paid")):
     opening.length?"Before the first budget period; excluded from planned net.":"No charges in the current budget dates.";
   const span=once?dated(t):cadenceLabels[repeat]+" · "+dated(t)+" to "+dated(Date.parse(e.endDate));
-  return '<details><summary>'+esc(e.name)+' · '+usd(M.cents(e.amount))+(once?"":" each")+' <span class="loan-payoff">'+span+'</span></summary><p class=hint>'+description+'</p>'+expenseForm(e)+(once?'':expenseExtraForm(e))+
+  return '<details data-keep-open="expense:'+esc(e.id)+'"><summary>'+esc(e.name)+' · '+usd(M.cents(e.amount))+(once?"":" each")+' <span class="loan-payoff">'+span+'</span></summary><p class=hint>'+description+'</p>'+expenseForm(e)+(once?'':expenseExtraForm(e))+
    '<div class=controls><button type=button class=danger data-remove=expense data-id="'+e.id+'">Remove expense</button></div></details>';
  }).join("");
- return title("One-time costs","Add a one-time expense or a temporary recurring charge with a start and end date.")+'<div class="workspace-grid extras-columns">'+
+ return '<p class="intro">Add a one-time expense or a temporary recurring charge with a start and end date.</p>'+
  card(heading("Added to the current budget",'<strong>'+usd(inPlan)+'</strong>')+ (list||'<p class=hint>No expenses added here yet.</p>'))+
- card(heading("Add an expense")+expenseForm())+"</div>";
+ card(heading("Add an expense")+expenseForm());
 }
 function openAskTarget(target){
  if(!target||householdBudget)return "This link isn’t available in the current budget.";
@@ -1482,7 +1479,7 @@ function openPractice(){
 function openQuickstart(){
  if(quickDialog.open||viewOnlyCloud)return;
  const source=state,year=book.active;
- if(hasPlanEntries(state,M.budgetFields(state))){note("This year already has entries. Use Setup to change them.");return;}
+ if(hasPlanEntries(state,M.budgetFields(state))){note("This year already has entries. Use Bills & pay to change them.");return;}
  const mod=window.TallyQuickstart;
  if(!mod)return;
  quickOpener=document.activeElement;
@@ -1512,8 +1509,7 @@ function maybeQuickIntro(){
 }
 function startEntry(destination){
  if(hasDraftInputs()&&!confirm("Leave this screen and discard unsaved edits?"))return;
- if(destination==="expense")tab="expenses";
- else{setupPane=destination==="bill"?"bills":"income";tab="overview";}
+ setupPane={bill:"bills",income:"income",expense:"costs"}[destination];tab="overview";
  render();window.scrollTo(0,0);
  if(destination==="expense"){root.querySelector('form[data-form="expense"][data-id=""] [name="name"]')?.focus();return;}
  if(destination==="bill"){
@@ -1543,7 +1539,7 @@ function render(){
  const keep = root.dataset.tab===tab;
  const c=M.calculate(state,localToday());
  if(+matchRange(which)[2]>=rangeCount(matchRange(which),c.periods.length))showToday();
- root.innerHTML=sectionSwitch(tab)+({plan,analysis,overview,debt,expenses,goals}[tab])(c);
+ root.innerHTML=sectionSwitch(tab)+({plan,analysis,overview,debt,goals}[tab])(c);
  if(tab==="plan"){
   if(spending){
    const section=root.querySelector("#tally-spending-slot"),selected=homeRange(c).selected;
@@ -1587,15 +1583,11 @@ function syncAsk(){
 }
 askFab.addEventListener("click",()=>{askPanel.showModal();syncAsk();});
 $("#ask-close").addEventListener("click",()=>askPanel.close());
-wideScreen.addEventListener("change", event=>{
- const backup=root.querySelector(".backup-options");
- if(backup)backup.open=!event.matches;
-});
 function switchBudgetTab(id){
  if(!Object.hasOwn(Y.mainTabs,id))return;
- // Tapping where you already are keeps the screen; on a phone, Bills & pay goes back to its list.
+ // Tapping where you already are keeps the screen; Bills & pay goes back to its list.
  if(id===tab){
-  if(tab==="overview"&&compactNav.matches&&setupPane!=="home")root.querySelector('[data-setup-screen="'+setupPane+'"] [data-setup-action=home]')?.click();
+  if(tab==="overview"&&setupPane!=="home")root.querySelector('[data-setup-screen="'+setupPane+'"] [data-setup-action=home]')?.click();
   return;
  }
  if(hasDraftInputs()&&!confirm("Leave this screen and discard unsaved edits?"))return;
@@ -1631,7 +1623,7 @@ root.addEventListener("submit",e=>{
    if(v.newDate===M.iso(item.originalT))delete state.billOverrides[item.key];
    else state.billOverrides[item.key]={action:"move",date:v.newDate};
   }else return;
-  save("Bill change saved.","Bill scheduling change",tab==="overview"&&compactNav.matches?"bill-override:"+id:false);return;
+  save("Bill change saved.","Bill scheduling change",tab==="overview"?"bill-override:"+id:false);return;
  }
  if(k==="goal"){
   const before=state.goals.find(g=>g.id===id);
@@ -1644,7 +1636,7 @@ root.addEventListener("submit",e=>{
   if(!selected||!(M.cents(selected[selected.mode])>0))return note("Enter a goal name, target amount and a valid contribution rule.");
   const next=before?state.goals.map(g=>g.id===id?selected:g):[...state.goals,selected];
   if(next.reduce((sum,g)=>sum+(g.include&&!g.paused&&g.mode==="percent"?M.cents(g.percent):0),0)>10000)
-   return note("Percentage goals included in Cash Flows can’t add up to more than 100%.");
+   return note("Percentage goals included in your plan can’t add up to more than 100%.");
   state.goals=next;
   save("Goal saved.","Goal edit");
   const row=[...root.querySelectorAll("[data-keep-open]")].find(d=>d.dataset.keepOpen==="goal-"+selected.id);
@@ -1693,7 +1685,7 @@ root.addEventListener("submit",e=>{
   }
  }
  if(k==="extra"){const l=state.loans.find(x=>x.id===id);if(l){l.once||={};if(+v.value)l.once[v.due]=v.value;else delete l.once[v.due];}}
- save("Saved on this device.",({base:"Budget defaults",override:"Period override",bill:"Bill edit",loan:"Loan edit",expense:"Expense edit",extra:"Extra debt payment","expense-extra":"Extra expense payment"})[k],tab==="overview"&&compactNav.matches?k+":"+id:false);
+ save("Saved on this device.",({base:"Budget defaults",override:"Period override",bill:"Bill edit",loan:"Loan edit",expense:"Expense edit",extra:"Extra debt payment","expense-extra":"Extra expense payment"})[k],tab==="overview"?k+":"+id:false);
 });
 root.addEventListener("click",e=>{
  const row=e.target.closest("[data-period-row]");
@@ -1753,9 +1745,9 @@ root.addEventListener("click",e=>{
    openBudgetSettings("categories-pane",id);
    menu.querySelector('[data-form="budget-field"] [name="payMode"]')?.focus();return;
   }
-  const destinations={bill:"overview",loan:"debt",expense:"expenses"};
+  const destinations={bill:"overview",loan:"debt",expense:"overview"};
   if(!Object.hasOwn(destinations,kind))return;
-  if(kind==="bill")setupPane="bills";
+  if(kind!=="loan")setupPane=kind==="bill"?"bills":"costs";
   tab=destinations[kind];render();
   const f=[...root.querySelectorAll('form[data-form="'+kind+'"]')].find(x=>x.dataset.id===id);
   if(f){
@@ -1782,13 +1774,12 @@ root.addEventListener("click",e=>{
   which=mode+"-"+(mode==="week"?rangeAnchor*2+weekOffset:mode==="single"?rangeAnchor:rangeAnchor-rangeAnchor%2);
   render();document.querySelector('[data-range-mode="'+mode+'"]')?.focus();return;
  }
- if(!viewOnlyCloud&&b.dataset.remove&&confirm("Remove this entry?")){const key=b.dataset.remove==="loan"?"loans":b.dataset.remove==="expense"?"expenses":b.dataset.remove==="goal"?"goals":"bills";state[key]=state[key].filter(x=>x.id!==b.dataset.id);if(key==="bills")for(const records of [state.billOverrides,state.paidBills])for(const k of Object.keys(records))if(k.startsWith(b.dataset.id+":"))delete records[k];save("Removed.", "Removed "+(key==="loans"?"loan":key==="expenses"?"expense":key==="goals"?"goal":"bill"));}
+ if(!viewOnlyCloud&&b.dataset.remove&&confirm("Remove this entry?")){const key=b.dataset.remove==="loan"?"loans":b.dataset.remove==="expense"?"expenses":b.dataset.remove==="goal"?"goals":"bills";state[key]=state[key].filter(x=>x.id!==b.dataset.id);if(key==="bills")for(const records of [state.billOverrides,state.paidBills])for(const k of Object.keys(records))if(k.startsWith(b.dataset.id+":"))delete records[k];save("Removed.", "Removed "+(key==="loans"?"loan":key==="expenses"?"expense":key==="goals"?"goal":"bill"),tab==="overview"?"removed":false);}
  if(b.hasAttribute("data-export-excel")){
   if(!cloudBackupsAllowed)return;
   const weekly=b.dataset.exportExcel==="week";
   download(fileName()+"-"+book.active+(weekly||budgetCadence()==="weekly"?"-Weeks.csv":budgetCadence()==="monthly"?"-Months.csv":"-Pay-Periods.csv"),M.exportCsv(state,weekly,localToday()),"text/csv;charset=utf-8");
  }
- if(b.id==="export"&&!isScenario)exportYear();
 });
 root.addEventListener("input",e=>{
  if(e.target.name==="start"&&e.target.form?.dataset.form==="base")updateBudgetStartRange(e.target);
@@ -1822,7 +1813,6 @@ root.addEventListener("change",async e=>{
   setRange(mode,Number(index));
   render();$("#range")?.focus();
  }
- if(e.target.id==="import")await restore(e.target);
 });
 spending=window.TallySpendingUI?.connect({scope:householdBudget?"household":"personal",el:window.TallyQuickUI?.el,
  money:usd,active:()=>!isScenario&&!sharedPersonal&&!viewOnlyCloud&&cloudBackupsAllowed,

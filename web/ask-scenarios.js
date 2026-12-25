@@ -112,7 +112,7 @@ function chooseBill(ctx,subject,prior){
  const named=namedBills(s,subject);
  const anaphora=/^\s*(?:(?:(?:the|this|that|my|our)\s+)?(?:it|bill|charge|payment)(?:\s+(?:bill|charge|payment))?|(?:this|that)(?:\s+one)?)\s*$/i.test(subject);
  if(!named.length){
-  if(!anaphora)return fail("Name the monthly bill as it appears in Setup, and add its original due date if needed.");
+  if(!anaphora)return fail("Name the monthly bill as it appears in Bills & pay, and add its original due date if needed.");
   const v=validatedOccurrence(ctx,prior);
   if(!v||exact&&!(matchesDate(v.source.originalT,exact)||!originalOnly&&matchesDate(v.source.t,exact)))
    return fail("Which monthly bill did you mean? Name the bill and, if needed, its original due date.");
@@ -149,7 +149,7 @@ function readCut(q,{M,calc},p){
  if(!Number.isSafeInteger(amount)||amount<=0)return fail("Enter a positive dollar cut from Discretionary.");
  const available=calc.fields.filter(f=>f.kind==="disc"&&p.values[f.id]>0);
  const total=available.reduce((a,f)=>a+p.values[f.id],0);
- if(amount>total)return fail("Only "+fmt(total)+" is planned for Discretionary in the bill’s current period. Try a smaller cut or add a planned amount in Setup.");
+ if(amount>total)return fail("Only "+fmt(total)+" is planned for Discretionary in the bill’s current period. Try a smaller cut or add a planned amount in Bills & pay.");
  return {amount,available};
 }
 function metric(ctx,calc,p){
@@ -185,7 +185,7 @@ function evaluate(question,context,prior){
    return fail("Name one monthly bill and say where to move it, such as “Move Rent to Friday.”");
   return null;
  }
- if(repeated.test(intent.date)||repeated.test(intent.subject)||/\ball (?:monthly |future )?(?:bills|charges|payments|occurrences)\b/i.test(intent.subject))return fail("I can preview moving one monthly bill occurrence. Use Setup to change all its due dates.");
+ if(repeated.test(intent.date)||repeated.test(intent.subject)||/\ball (?:monthly |future )?(?:bills|charges|payments|occurrences)\b/i.test(intent.subject))return fail("I can preview moving one monthly bill occurrence. Use Bills & pay to change all its due dates.");
  const {M,s,today}=context||{};
  if(!M||!s||!M.validDate(today))return fail("Open a budget year before trying this comparison.");
  let calc;

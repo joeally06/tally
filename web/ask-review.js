@@ -80,13 +80,13 @@ function review(ctx,{focus="all"}={}){
  const section=(kind,title,text,target)=>candidates.push({kind,title,text,target});
  const window=date(start)+" – "+date(end);
  if(!planned.income&&!planned.outflows&&!plannedDebt.length&&!allGoals.length&&!flags.length&&!(calc.opening>0)){
-  return {scope:window,text:"There aren’t enough entries to identify savings yet. Add take-home pay and its pay dates in Setup, then enter regular bills and discretionary spending. I’ll compare them and show where to start.",facts:[],actions:[],details:[],target:{kind:"spending"}};
+  return {scope:window,text:"There aren’t enough entries to identify savings yet. Add take-home pay and its pay dates in Bills & pay, then enter regular bills and discretionary spending. I’ll compare them and show where to start.",facts:[],actions:[],details:[],target:{kind:"spending"}};
  }
  const activePeriod=calc.periods.find(p=>p.a<=asOf&&p.b>=asOf);
  facts.push("Planned income: "+money(planned.income)+" · Planned outflows: "+money(planned.outflows));
  facts.push(planned.income?"Planned net: "+money(planned.net):"No income is entered for these budget dates. The net can’t tell you what you can afford yet.");
  detail.push("Regular bills "+money(planned.bill)+" · Loan payments "+money(planned.debt)+" · Extra expenses "+money(planned.expense));
- detail.push("Needs "+money(planned.needs)+" · Discretionary "+money(planned.disc)+" · Goal contributions included in Cash Flows "+money(planned.goals));
+ detail.push("Needs "+money(planned.needs)+" · Discretionary "+money(planned.disc)+" · Goal contributions included in your plan "+money(planned.goals));
  const largest=new Map();
  for(const p of calc.periods)for(const item of p.items){
   if(item.chargeKind!=="Bill"||item.paid<=0)continue;
@@ -97,8 +97,8 @@ function review(ctx,{focus="all"}={}){
  const topBills=[...largest.values()].sort(sorts).slice(0,3);
  if(topBills.length)detail.push("Largest bills by planned cost: "+topBills.map(x=>x.name+" "+money(x.amount)).join(" · ")+".");
  if(calc.opening)detail.push("An additional "+money(calc.opening)+" falls before the first budget period and isn’t included in these net totals.");
- if(flags.length)detail.push("Setup checks: "+flags.slice(0,3).map(f=>safe(f.name)+": "+f.detail).join(" "));
- if(!planned.income)section("all","Enter your take-home pay first","Add it in Setup so Tally can compare these expenses to what’s coming in.",{kind:"review-income"});
+ if(flags.length)detail.push("Budget checks: "+flags.slice(0,3).map(f=>safe(f.name)+": "+f.detail).join(" "));
+ if(!planned.income)section("all","Enter your take-home pay first","Add it in Bills & pay so Tally can compare these expenses to what’s coming in.",{kind:"review-income"});
  if(inRange){
   const watchEnd=Math.min(end,asOf+29*day);
   const timing=M.paycheckTiming(calc,calc.periods,asOf,watchEnd);
@@ -107,7 +107,7 @@ function review(ctx,{focus="all"}={}){
   if(dated)section("all","Cover the next timing gap first",
    "Tally projects a "+money(dated.amount)+" dated gap on "+date(dated.date)+" before the next dated paycheck on "+date(dated.nextPay)+
    ". Check which bill dates can move or set aside cash beforehand. This isn’t your bank balance.",{kind:"period",date:M.iso(dated.date)});
-  else if(timing.undated)detail.push("Some income in the next 30 days has no usable pay dates. Add dates in Setup to check timing between paychecks.");
+  else if(timing.undated)detail.push("Some income in the next 30 days has no usable pay dates. Add dates in Bills & pay to check timing between paychecks.");
   if(nextShort){
    const when=date(nextShort.a)+" – "+date(nextShort.b);
    detail.push("First upcoming negative period: "+when+" ("+money(nextShort.net)+").");
@@ -158,7 +158,7 @@ function review(ctx,{focus="all"}={}){
   .sort((a,b)=>a.goal.deadline.localeCompare(b.goal.deadline))[0];
  if(goal)section("goals","Review the contribution for "+safe(goal.goal.name),
   money(goal.projectedLeft)+" is still projected to be unfunded under this plan for the target dated "+date(Date.parse(goal.goal.deadline))+". "+
-  (goal.goal.include?"Check whether a higher contribution fits, or give the goal a later date.":"It’s not included in Cash Flows, so its planned contributions don’t reduce the displayed net."),
+  (goal.goal.include?"Check whether a higher contribution fits, or give the goal a later date.":"It’s not included in your plan, so its planned contributions don’t reduce the displayed net."),
   {kind:"goal",id:goal.goal.id});
  if(allGoals.length)detail.push(allGoals.length+" "+(allGoals.length===1?"goal checked":"goals checked")+" using logged progress and planned contributions.");
  if(!inRange)detail.push("This budget range has ended. Switch to a current budget year for forward-looking suggestions.");

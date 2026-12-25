@@ -7,8 +7,8 @@ const shown={gap:"Projected gap",due:"Gap date",payday:"Next dated paycheck",ext
 const wording={
  gap:"Planned charges create a gap before the next dated paycheck. This is not your bank balance.",
  clear:"No gap was flagged before a later dated paycheck in this view. This does not confirm your account balance.",
- undated:"Some income has no pay dates. Add pay dates in Setup to check those periods.",
- no_data:"There is not enough dated activity to make a cash-flow estimate. Add pay dates and bills in Setup.",
+ undated:"Some income has no pay dates. Add pay dates in Bills & pay to check those periods.",
+ no_data:"There is not enough dated activity to make a cash-flow estimate. Add pay dates and bills in Bills & pay.",
  estimated:"This compares the existing schedule with one extra payment on the next eligible due date. The estimate does not change your budget.",
  paced:"This spreads the remaining target across the eligible budget periods in this year. No money is moved.",
  completed:"Your recorded progress already meets this goal.",
@@ -72,7 +72,7 @@ function requested(text,context,prior,lifeDraft){
    const report=window.TallyAskReview.review(context,budgetReview);
    if(report)return {question,report,target:report.target,prior:{...scope,topic:"review",question}};
   }catch{}
-  return {error:"I couldn’t review this budget. Check your dates and saved entries in Setup. No budget data was sent."};
+  return {error:"I couldn’t review this budget. Check your dates and saved entries in Bills & pay. No budget data was sent."};
  }
  const sc=window.TallyAskScenarios?.evaluate(question,context,current?.bill);
  if(sc?.error)return {error:sc.error};

@@ -41,7 +41,7 @@ function mount({el}){
     input("bill","Rent bill","Due January 6"),
     input("spending","Groceries and other spending","For the two-week period")),
    validation),
-  el("div",{class:"practice-results practice-step"},el("h3",{},"2. Read the Cash Flows summary"),
+  el("div",{class:"practice-results practice-step"},el("h3",{},"2. Read the summary"),
    el("div",{class:"practice-chart"},bar("income","Paycheck"),bar("bill","Bill"),bar("spending","Budgeted spending")),
    el("div",{"aria-live":"polite","aria-atomic":"true"},resultLabel,resultText,resultNotice)),
   el("div",{class:"controls practice-actions"},reset,closeButton));

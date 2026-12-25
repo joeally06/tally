@@ -5,17 +5,17 @@ const dialog=$("tally-tutorial"),body=$("tutorial-content"),title=$("tutorial-ti
 const back=$("tutorial-back"),next=$("tutorial-next"),skip=$("tutorial-skip"),chapter=$("tutorial-chapter");
 const online=document.body.dataset.tallyMode==="online",phone=document.body.dataset.tallyMode==="phone";
 const slides=[
- {tab:"Setup",title:"Start with one budget period",lead:"Enter the money you normally bring home and spend. You don’t need a whole year filled in to start.",
+ {tab:"Bills & pay",title:"Start with one budget period",lead:"Enter the money you normally bring home and spend. You don’t need a whole year filled in to start.",
   steps:[
-    ["Set your budget start date","In Setup → Income & pay schedules, choose a Budget start date. Use Setup → Budget frequency to choose weekly, every two weeks, or monthly. Paydays can still follow their own schedules."],
+    ["Set your budget start date","In Bills & pay → Income & pay schedules, choose a Budget start date. Use Bills & pay → Budget frequency to choose weekly, every two weeks, or monthly. Paydays can still follow their own schedules."],
     ["Add your take-home pay","Use Edit paychecks & labels to set each income source’s own cadence and pay dates. For a scheduled source, enter the take-home amount per check."],
-    ["Enter your usual spending","In Setup → Needs & discretionary, enter and save the usual amount for your budget period; you can adjust individual periods later."],
+    ["Enter your usual spending","In Bills & pay → Needs & discretionary, enter and save the usual amount for your budget period; you can adjust individual periods later."],
   ],demo:[["Take-home pay","$1,200 per check"],["Schedule","Every two weeks"],["Usual needs","$220 per period"]]},
- {tab:"Bills & Extras",title:"Schedule bills and handle exceptions",lead:"Set up the repeatable parts once. Change just the occurrence that’s different.",
+ {tab:"Bills & costs",title:"Schedule bills and handle exceptions",lead:"Set up the repeatable parts once. Change just the occurrence that’s different.",
   steps:[
-    ["Monthly bills","In Setup → Monthly bills, add the name, amount and due day. A due day past the end of a short month uses that month’s last day."],
-    ["Period overrides","In Setup → Period overrides, open the date range. Enter a one-period amount, leave it blank for the default, or enter 0 to replace the default. Move or skip an individual bill from its original period."],
-    ["One-time and temporary costs","In Extras, enter one date or a start and end date for temporary recurring costs. An extra payment can cover later charges without changing the earlier ones."],
+    ["Monthly bills","In Bills & pay → Monthly bills, add the name, amount and due day. A due day past the end of a short month uses that month’s last day."],
+    ["Period overrides","In Bills & pay → Period overrides, open the date range. Enter a one-period amount, leave it blank for the default, or enter 0 to replace the default. Move or skip an individual bill from its original period."],
+    ["One-time and temporary costs","In Bills & pay → One-time costs, enter one date or a start and end date for temporary recurring costs. An extra payment can cover later charges without changing the earlier ones."],
   ],demo:[["Monthly bill","Internet · $65"],["One bill only","Move to next Friday"],["Temporary expense","Ends May 31"]]},
  {tab:"Home",title:"Read your pay period on Home",lead:"Home shows what you expect to earn and spend. The amount left is what the plan leaves, not your bank balance.",
   steps:[
@@ -23,9 +23,9 @@ const slides=[
     ["See what’s due","List shows bills to tick off as paid. Timeline shows paydays and charges by date. Reports has the whole year."],
     ["Export if you need a copy","Export for Excel, in Reports, gives you a CSV for the full budget year."],
   ],demo:[["Planned income","$1,200"],["Planned costs","−$980"],["Planned net","$220"]]},
- {tab:"Analysis",title:"Find tight spots before they happen",lead:"Use Analysis to see which upcoming period is tight and which entries might be missing from the plan.",
+ {tab:"Reports",title:"Find tight spots before they happen",lead:"Use Reports to see which upcoming period is tight and which entries might be missing from the plan.",
   steps:[
-    ["Cash-flow watch","Open the tightest upcoming budget period in Cash Flows to see what’s driving it."],
+    ["Cash-flow watch","Open the tightest upcoming budget period on Home to see what’s driving it."],
     ["Upcoming bills","Look ahead 14 or 30 days. Moved bills show on the new date; skipped charges are left off. Tap Mark paid on a monthly bill to stop its reminder without changing budget totals."],
     ["Between paychecks","See when dated charges can come before your next paycheck. This is based on the plan, not a bank balance."],
     ["Budget Checkup","Open the collapsed section to check missing amounts, unscheduled paydays or loans, and expenses outside the budget dates. Select a flag to open the entry."],
@@ -40,14 +40,14 @@ const slides=[
   steps:[
     ["Pick a rule","Choose a fixed amount or a percentage of what’s left after spending and fixed goal contributions. A percentage contributes $0 when there’s no surplus."],
     ["Log it or skip it","Record the actual amount, mark a period skipped, or leave it unlogged. A dated goal updates its suggestion based on the periods still left."],
-    ["Keep it track-only or include it","Track-only doesn’t change your budget. Include in Cash Flows reserves the contribution on paper. Neither option moves money."],
+    ["Keep it track-only or include it","Track-only doesn’t change your budget. Include in my plan reserves the contribution on paper. Neither option moves money."],
   ],demo:[["Left after spending","$400"],["Goal rule","25% of what’s left"],["Suggested set-aside","$100"]]},
  {tab:"Settings",title:"Keep the app as simple as you want",lead:"You can change what you see without changing or deleting your budget entries.",
   steps:[
-    ["Customize Appearance","Change the theme, color, layout, and what opens in Cash Flows. Preview dashboard changes before you save."],
-    ["Find your way","Home, Bills & pay, Goals & debt and Reports are the four tabs. Use Dashboard display to show, hide, or move cards, and Settings stays at the top."],
+    ["Customize Appearance","Change the theme, color and layout. Preview dashboard changes before you save."],
+    ["Find your way","Home, Bills & pay, Goals & debt and Reports are the four tabs. Use Dashboard display to show, hide, or move the cards in Reports, and Settings stays at the top."],
     ["Edit your own labels","Use Categories & income for custom names and pay schedules. Undo and Redo in the top bar work on saved edits in the current year during this session."],
-  ],demo:[["Theme","System or dark"],["Cards","Show what you use"],["On launch","Current budget period"]]},
+  ],demo:[["Theme","System or dark"],["Cards","Show what you use"],["Home opens on","Today’s pay period"]]},
  {tab:"Years & Backups",title:"Keep budgets safe year to year",lead:"Each budget year is separate. Moving to a new one doesn’t erase the old one.",
   steps:[
     ["Start the next year","Use the year picker to start blank or copy recurring defaults. You can switch back to the prior year anytime."],

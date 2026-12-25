@@ -65,7 +65,7 @@
    input.type="checkbox";input.name="reminderBill";input.value=id;input.checked=checked.has(id);
    label.append(input,document.createTextNode(" "+name));list.append(label);
   }
-  if(!list.children.length)list.textContent="Add a bill in Setup to see it here.";
+  if(!list.children.length)list.textContent="Add a bill in Bills & pay to see it here.";
   loanList.replaceChildren();
   const loans=new Set(pref.loans||[]);
   for(const [id,name] of loanOptions()){
