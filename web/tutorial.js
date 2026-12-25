@@ -17,11 +17,11 @@ const slides=[
     ["Period overrides","In Setup → Period overrides, open the date range. Enter a one-period amount, leave it blank for the default, or enter 0 to replace the default. Move or skip an individual bill from its original period."],
     ["One-time and temporary costs","In Extras, enter one date or a start and end date for temporary recurring costs. An extra payment can cover later charges without changing the earlier ones."],
   ],demo:[["Monthly bill","Internet · $65"],["One bill only","Move to next Friday"],["Temporary expense","Ends May 31"]]},
- {tab:"Cash Flows",title:"Read the numbers in Cash Flows",lead:"Cash Flows shows what you expect to earn and spend. Net is what’s left in that plan, not your bank balance.",
+ {tab:"Home",title:"Read your pay period on Home",lead:"Home shows what you expect to earn and spend. The amount left is what the plan leaves, not your bank balance.",
   steps:[
-    ["Pick the dates","Tap the date range to pick one budget period, two periods, or the whole year. Biweekly budgets can also show a weekly breakdown."],
-    ["See where the money goes","Summary shows what’s left, By date shows the schedule, and Breakdown shows where the money goes. Included goal contributions reduce planned net."],
-    ["Export if you need a copy","Export for Excel gives you a CSV for the full budget year, in weekly, biweekly, or monthly rows depending on your budget or view."],
+    ["Pick the dates","Use the arrows to move between periods, or tap the dates to pick one or two periods. Biweekly budgets can also show weeks."],
+    ["See what’s due","List shows bills to tick off as paid. Timeline shows paydays and charges by date. Reports has the whole year."],
+    ["Export if you need a copy","Export for Excel, in Reports, gives you a CSV for the full budget year."],
   ],demo:[["Planned income","$1,200"],["Planned costs","−$980"],["Planned net","$220"]]},
  {tab:"Analysis",title:"Find tight spots before they happen",lead:"Use Analysis to see which upcoming period is tight and which entries might be missing from the plan.",
   steps:[

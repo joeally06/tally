@@ -8,6 +8,8 @@
   needs a session, apart from the sign-in page and its files.
 - Ask Tally's AI answers come from an Ollama server. It opens from a round button
   on every personal budget screen, sends right away and has no daily limit.
+- Home shows one pay period: what is left, a checklist of what is due or a
+  timeline, and + Add. The whole-year cards are in Reports.
 - Daily database dumps with a tested restore.
 - Budgets, What-Ifs, spending history and the welcome name follow the Google
   account (`server/account-data.mjs`, `web/account-sync.js`), with offline copies.

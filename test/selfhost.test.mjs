@@ -11,6 +11,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import '../web/account-sync.js';
 import '../web/spending-core.js';
+import '../web/model.js';
 
 const origin = 'https://tally.example.test';
 const dataKey = 'a1'.repeat(32);
@@ -563,4 +564,43 @@ test('startup refuses unsafe settings', async () => {
   await assert.rejects(createApp({origin, databaseUrl, google, admins: []}), /ADMIN_EMAILS/);
   await assert.rejects(createApp({origin, google, admins}), /DATABASE_URL/);
   assert.deepEqual(parseAdminEmails(' A@x.test, ,b@x.test'), ['a@x.test', 'b@x.test']);
+});
+
+test('the Home timeline runs from undated income to what is left', () => {
+  const M = globalThis.BudgetModel;
+  const state = {...M.blank(), start: '2027-01-01',
+    custom_pay: 1000.01, custom_side: 100, custom_food: 200, custom_fun: 50,
+    fields: [
+      {id: 'custom_pay', name: 'Paycheck', kind: 'income', pay: {mode: 'weekly', first: '2027-01-04'}},
+      {id: 'custom_side', name: 'Side work', kind: 'income', pay: {mode: 'period'}},
+      {id: 'custom_food', name: 'Food', kind: 'needs'},
+      {id: 'custom_fun', name: 'Fun', kind: 'disc'},
+    ],
+    bills: [{id: 'b', name: 'Rent', day: 4, amount: 900}],
+    goals: [{id: 'g', name: 'Trip', target: 5000, mode: 'fixed', fixed: 25, include: true}],
+  };
+  const calc = M.calculate(state, '2027-01-01');
+  const first = M.timeline(calc, [calc.periods[0]]);
+  assert.deepEqual(first.entries.map((e) => [e.name, e.cents, e.running]), [
+    ['Side work', 10000, 10000],
+    ['Paycheck', 100001, 110001], // a payday comes before a bill on the same day
+    ['Rent', -90000, 20001],
+    ['Paycheck', 100001, 120002],
+    ['Food', -20000, 100002],
+    ['Fun', -5000, 95002],
+    ['Trip', -2500, 92502],
+  ]);
+  assert.equal(first.entries[2].key, 'b:2027-01-04');
+  assert.deepEqual(M.rangeTotals([calc.periods[0]]), {income: 210002, outflows: 117500, left: 92502, unpaid: 90000});
+  // Coming up looks past the dates on screen: the next payday and unpaid bill from today.
+  const {payday, bill} = M.comingUp(calc, '2027-01-12');
+  assert.deepEqual([M.iso(payday.t), payday.cents], ['2027-01-18', 100001]);
+  assert.deepEqual([M.iso(bill.t), bill.name, bill.paid], ['2027-02-04', 'Rent', 90000]);
+  assert.deepEqual(first.entries.map((e) => e.t === null), [true, false, false, false, true, true, true]);
+  // Every view ends at the same figure the totals show: a period, two periods and a week.
+  for (const rows of [[calc.periods[0]], calc.periods.slice(2, 4), [calc.weeks[1]]]) {
+    const {entries, left} = M.timeline(calc, rows);
+    assert.equal(left, rows.reduce((sum, p) => sum + p.net, 0));
+    assert.equal(entries.at(-1)?.running ?? 0, left);
+  }
 });

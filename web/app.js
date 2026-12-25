@@ -29,16 +29,14 @@ let scenario=null,scenarioRevision=null;
 const scenarioStore=()=>{const adapter=window.TallyVault.whatIf||W.browserStore(window.localStorage);return W.createStore(adapter.load,adapter.save);};
 const sharedPersonal=budgetScope==="shared-personal",householdBudget=budgetScope==="household"||sharedPersonal;
 let cloudControl=null;
-let state=M.blank(),tab="plan",which="annual",rangeAnchor=0,weekOffset=0,timeout;
-let watchMode="single", upcomingDays=14, cashPane="summary", setupPane="home";
-const cashPanes={summary:"Summary",dates:"By date",breakdown:"Breakdown"};
+let state=M.blank(),tab="plan",which="single-0",rangeAnchor=0,weekOffset=0,timeout;
+let watchMode="single", upcomingDays=14, homeView="list", setupPane="home";
 const setupPanes={income:"Income & pay schedules",bills:"Monthly bills",spending:"Needs & discretionary",overrides:"Period overrides"};
 const matchRange=value=>/^(week|single|pair)-(\d+)$/.exec(value);
 const budgetCadence=()=>M.budgetCadence(state);
 const rangeCount=(match,count)=>match[1]==="week"?(budgetCadence()==="biweekly"?count*2:0):count;
 const periodName=()=>({weekly:"week",biweekly:"pay period",monthly:"month"})[budgetCadence()];
 const currentUnit=()=>M.cadenceUnit(state);
-const weeklyView=()=>which.startsWith("week-");
 const localToday=()=>{const n=new Date();return M.iso(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()));};
 const budgetValue=x=>x!==""&&x!=null&&Number.isFinite(+x)&&+x>=0?String(+x):"";
 function normalize(data){
@@ -208,7 +206,7 @@ function setupWelcome(after){
  }
 
 }
-const viewKey="lewis-budget-view-v1"+(isScenario?":what-if:"+scenarioId:sharedPersonal?":shared-personal":householdBudget?":household":""), mainNav=document.querySelector("nav[aria-label='Budget sections']");
+const mainNav=document.querySelector("nav[aria-label='Budget sections']");
 const mainButtons=new Map([...mainNav.querySelectorAll("[data-tab]")].map(button=>[button.dataset.tab,button]));
 // Four tabs; two of them hold two screens each.
 const sections={overview:[["overview","Bills & pay"],["expenses","One-time costs"]],goals:[["goals","Goals"],["debt","Debt"]]};
@@ -222,33 +220,12 @@ const compactNav=matchMedia("(max-width:600px)");
 compactNav.addEventListener("change",()=>{
  if(["plan","overview"].includes(tab))refreshBudgetView();
 });
-function rememberView(){
- try{localStorage.setItem(viewKey,JSON.stringify({year:book.active,tab,which,rangeAnchor,weekOffset,watchMode,upcomingDays,cashPane,setupPane}));}catch{}
+function setRange(mode,i){
+ which=mode+"-"+i;rangeAnchor=mode==="week"?Math.floor(i/2):i;weekOffset=mode==="week"?i%2:0;
 }
-function chooseOpeningView(){
- if(book.appearance.openingView==="last"){
-  try{
-   const saved=JSON.parse(localStorage.getItem(viewKey)||"null"),count=M.periodCount(state);
-   if(saved?.year===book.active&&Object.hasOwn(Y.mainTabs,saved.tab)){
-    tab=saved.tab;
-    watchMode=saved.watchMode==="week"?"week":"single";
-    upcomingDays=saved.upcomingDays===30?30:14;
-    cashPane=Object.hasOwn(cashPanes,saved.cashPane)?saved.cashPane:"summary";
-    setupPane=Object.hasOwn(setupPanes,saved.setupPane)?saved.setupPane:"home";
-    const match=matchRange(saved.which);
-    which=match&&+match[2]<rangeCount(match,count)&&(match[1]!=="pair"||+match[2]%2===0)?saved.which:"annual";
-    rangeAnchor=Number.isInteger(saved.rangeAnchor)&&saved.rangeAnchor>=0&&saved.rangeAnchor<count?saved.rangeAnchor:0;
-    weekOffset=saved.weekOffset===1?1:0;
-    if(weeklyView()){rangeAnchor=Math.floor(+match[2]/2);weekOffset=+match[2]%2;}
-    return;
-   }
-  }catch{}
- }
- const i=Y.openingPeriod(state,book.appearance.openingView,localToday());
- const weekly=book.appearance.openingView==="week"&&budgetCadence()==="biweekly";
- rangeAnchor=i===null?0:weekly?Math.floor(i/2):i;
- weekOffset=weekly&&i!==null?i%2:0;
- which=i===null?"annual":(weekly?"week-":"single-")+i;
+function showToday(){
+ const t=Date.parse(localToday()),ranges=M.periodRanges(state),i=ranges.findIndex(p=>t>=p.a&&t<=p.b);
+ setRange("single",i>=0?i:t>ranges.at(-1).b?ranges.length-1:0);
 }
 const frequencyDialog=$("#frequency-dialog"), frequencyForm=$("#frequency-form");
 const cadenceChoice=frequencyForm.elements.cadence, amountChoice=frequencyForm.elements.amounts;
@@ -283,10 +260,9 @@ frequencyForm.addEventListener("submit",e=>{
  if(next===state)return;
  const updated={...book,years:{...book.years,[book.active]:next}};
  try{storeBook(updated);}catch{$("#frequency-status").textContent="Could not save. Your previous budget is unchanged.";return;}
- book=updated;state=next;recordEdit("Budget frequency");watchMode="single";cashPane="summary";
- if(book.appearance.openingView!=="last")chooseOpeningView();
- else{which="annual";rangeAnchor=0;weekOffset=0;}
- render();rememberView();frequencyDialog.close();note("Budget frequency saved for "+book.active+".");
+ book=updated;state=next;recordEdit("Budget frequency");watchMode="single";
+ showToday();
+ render();frequencyDialog.close();note("Budget frequency saved for "+book.active+".");
 });
 function note(t){clearTimeout(timeout);const el=$("#notice");el.textContent=t;el.hidden=false;timeout=setTimeout(()=>{el.hidden=true;},4300);}
 function feedback(t){if(clearDialog.open)$("#clear-year-status").textContent=t;else if(rollover.open)$("#rollover-status").textContent=t;else if(menu.open)$("#menu-status").textContent=t;else note(t);}
@@ -425,7 +401,9 @@ function stepHistory(direction){
  const nextState=JSON.parse(next.snapshot),nextBook={...book,years:{...book.years,[book.active]:nextState}};
  try{storeBook(nextBook);}catch{note("Could not save this change. Your current budget was not changed.");return;}
  source.pop();target.push({snapshot:h.current,label:next.label});h.current=next.snapshot;
+ const moved=state.start!==nextState.start||budgetCadence()!==M.budgetCadence(nextState);
  book=nextBook;state=nextState;
+ if(moved)showToday(); // the old range number now means other dates
  render();note((direction==="undo"?"Undid: ":"Redid: ")+next.label+".");
 }
 $("#undo-budget").addEventListener("click",()=>stepHistory("undo"));
@@ -440,8 +418,8 @@ function commit(next,msg,resetYears=[],fromCloud=false){
  for(const y of resetYears)editHistory.delete(y);
  book=next;
  state=book.years[book.active];
- which="annual";rangeAnchor=0;weekOffset=0;cashPane="summary";setupPane="home";
- refreshMenu();if(menu.open)renderCategorySettings();render();rememberView();feedback(msg);
+ showToday();setupPane="home";
+ refreshMenu();if(menu.open)renderCategorySettings();render();feedback(msg);
  return true;
 }
 const appearanceForm=$("#appearance-form"), hexInput=appearanceForm.elements.accentHex;
@@ -557,7 +535,7 @@ function refreshDemo(){
  const c=M.calculate(seed);
  displayDraft=appearance;
  try{
-  target.innerHTML='<div class="sample-brand">'+esc(appearance.name)+'</div>'+plan(c,demoMode==="annual"?"annual":demoMode+"-0",true).replace(/ id="[^"]*"| aria-controls="[^"]*"/g,"");
+  target.innerHTML='<div class="sample-brand">'+esc(appearance.name)+'</div>'+yearReport(c,demoMode==="annual"?"annual":demoMode+"-0",true).replace(/ id="[^"]*"| aria-controls="[^"]*"/g,"");
  }finally{displayDraft=null;}
  for(const b of menu.querySelectorAll("[data-demo-view]"))b.setAttribute("aria-pressed",String(b.dataset.demoView===demoMode));
 }
@@ -837,13 +815,12 @@ $("#appearance-form").addEventListener("submit",e=>{
  if(values.accent!=="other"&&!Y.hex(values.accentHex))hexInput.value=book.appearance.accentHex;
  const appearance=readDisplayDraft();
  try{
-  const was=book.appearance.openingView,updated={...book,appearance},requested=profileName($("#settings-welcome-name").value),enabled=$("#settings-welcome-enabled").checked;
+  const updated={...book,appearance},requested=profileName($("#settings-welcome-name").value),enabled=$("#settings-welcome-enabled").checked;
   storeBook(updated);book=updated;
   let nameFailed=false;
   if(!isScenario&&(requested!==(welcomeName??"")||enabled!==welcomeEnabled))try{storeWelcomeName(requested,enabled);}catch{nameFailed=true;}
   refreshMenu();
-  if(was!==appearance.openingView&&tab==="plan"&&appearance.openingView!=="last")chooseOpeningView();
-  refreshBudgetView();rememberView();
+  refreshBudgetView();
   feedback(nameFailed?"Appearance saved, but the welcome settings could not be saved.":"Settings saved.");
  }
  catch{feedback("Could not save your appearance settings.");}
@@ -914,63 +891,52 @@ function hasPlanEntries(plan,fields){
   Object.values(plan.overrides||{}).some(o=>fields.some(f=>entered(o[f.id])))||
   ["bills","loans","expenses"].some(k=>plan[k]?.length>0)||plan.goals?.some(g=>g.include);
 }
-function emptyPlan(switcher,pick){
+function emptyPlan(){
  const icon='<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8.5 7h7m-7 4h7m-7 4h5" stroke-linecap="round"/></svg>';
  return title("Home","Your income, expenses, and what’s left for the period.")+
-  '<div class="workspace-grid plan-top empty-plan-top"><div class="range-panel">'+switcher+pick+'</div>'+
-  card('<p>Planned net</p><strong>No entries yet</strong>'+exportExcel("excel-always"),"empty-plan-net")+'</div>'+
   card('<div class="empty-plan-icon">'+icon+'</div><h2>Add your first income or bill</h2>'+
-   '<p class="hint">Add either one in Setup. Your totals, chart, and schedule will appear here when you save an entry.</p>'+
+   '<p class="hint">Add either one in Bills &amp; pay. Your totals and schedule will appear here when you save an entry.</p>'+
    '<div class="controls"><button type="button" class="primary" data-plan-start="income">Add income</button><button type="button" data-plan-start="bill">Add a bill</button></div>',"empty-plan");
-}
-function cashUpcoming(calc){
- const {upcoming}=M.upcomingAnalysis(calc,localToday(),"single",30);
- const list=upcoming.filter(x=>!x.settled).slice(0,3).map(item=>'<li><div><strong>'+esc(item.name)+'</strong><small>'+date(item.t)+' · '+esc(item.chargeKind)+'</small></div><strong>'+usd(item.paid)+'</strong></li>').join("");
- return card(heading("Upcoming bills",'<button type="button" data-cash-bills>See all</button>')+
-  (list?'<ul class="cash-bill-list">'+list+'</ul>':'<p class="hint cash-no-bills">Nothing left due in the next 30 days in this budget year.</p>'),"cash-upcoming");
 }
 const timingScope="Based on dated income and scheduled charges, with no money carried in. Not your bank balance.";
 function timingLine(x){
  return '<strong>'+usd(x.amount)+' to have on hand by '+date(x.date)+'</strong><span>Before the '+date(x.nextPay)+' paycheck</span>';
 }
-function cashTimeline(calc,selected){
- const events=[];
- for(const p of selected){
-  for(const f of calc.fields.filter(f=>f.kind==="income")){
-   const paydays=p.paydays[f.id]||[], amount=p.values[f.id];
-   if(!paydays.length||amount<=0)continue;
-   const cents=Math.trunc(amount/paydays.length), remainder=amount%paydays.length;
-   paydays.forEach((t,i)=>events.push({t,name:f.name,amount:cents+(i<remainder?1:0),income:true,kind:"Paycheck"}));
-  }
-  for(const x of p.items)events.push({t:x.t,name:x.name,amount:x.paid,kind:x.chargeKind,settled:x.settled});
- }
- events.sort((a,b)=>a.t-b.t||Number(!!b.income)-Number(!!a.income));
- return card(heading("Dated activity")+ (events.length?'<ul class="cash-bill-list cash-timeline-list">'+events.map(x=>
-  '<li><div><strong>'+esc(x.name)+'</strong><small>'+date(x.t)+" · "+esc(x.kind)+(x.settled?" · Paid":"")+'</small></div><strong class="'+(x.income?"positive":"")+'">'+
-  (x.income?"+":"−")+usd(x.amount)+'</strong></li>').join("")+"</ul>":'<p class="hint">No dated paychecks or charges in this range.</p>')+
-  '<p class="hint">Only income and charges with dates appear here. See Breakdown for all planned amounts.</p>',"cash-timeline");
+function homeRange(calc){
+ const match=matchRange(which),mode=match[1],i=+match[2],span=mode==="pair"?2:1,rows=mode==="week"?calc.weeks:calc.periods;
+ return {mode,i,span,rows,selected:rows.slice(i,i+span)};
 }
-function plan(calc,whichOverride=which,demo=false){
- const which=whichOverride,pref=display();
- const match=matchRange(which),mode=match?.[1]||"annual",isWeek=mode==="week";
+// Home: one period at a time. Its figures, list and timeline are drawn by cash-home.js.
+function plan(calc){
+ if(!hasPlanEntries(state,calc.fields))return viewOnlyCloud?emptyPlan():'<div id="cash-home-slot"></div><div id="tally-spending-slot"></div>';
+ const pref=display(),{mode,i,span,rows,selected}=homeRange(calc),c=budgetCadence();
+ const modes=[...(c==="biweekly"?[["week","Weekly"]]:[]),
+  ["single",c==="biweekly"?"Biweekly":M.cadenceNames[c]],["pair",c==="monthly"?"Two months":c==="weekly"?"Two weeks":"Two periods"]];
+ const option=p=>{const id=mode+"-"+p.i;return '<option value="'+id+'"'+(which===id?' selected':'')+'>'+range(p.a,mode==="pair"?rows[p.i+1]?.b??p.b:p.b)+'</option>';};
+ const switcher='<fieldset class="date-modes"><legend>Date ranges</legend><div class="date-mode-buttons">'+modes.map(([id,label])=>'<button type="button" data-range-mode="'+id+'" aria-pressed="'+String(mode===id)+'">'+label+'</button>').join("")+'</div></fieldset>';
+ const pick='<label>Choose dates<select id="range">'+(mode==="pair"?rows.filter(p=>p.i%2===0):rows).map(option).join("")+'</select></label>'+
+  (mode==="week"?'<details class="weekly-notes" data-keep-open="weekly-notes"><summary>How weekly totals work</summary><p class="hint">Weeks start on the same weekday as your first budget period. Bills, debt and dated expenses stay on their scheduled dates. Needs and discretionary totals are split evenly. Income follows each source’s pay dates; a biweekly income total is split across its scheduled paydays, or put in week one if there are no dates. Planned goal contributions go in the first week of their budget period.</p></details>':"");
+ const step=(by,label,arrow)=>'<button type="button" class="period-step" data-period-step="'+by+'" aria-label="'+label+'"'+(i+by*span<0||i+by*span>=rows.length?' disabled':'')+'>'+arrow+'</button>';
+ const nav='<div class="period-nav">'+step(-1,"Earlier dates","‹")+
+  '<details class="cash-date-control" data-keep-open="cash-dates"><summary>'+esc(range(selected[0].a,selected.at(-1).b))+'</summary><div class="cash-date-options">'+switcher+pick+'</div></details>'+
+  step(1,"Later dates","›")+'</div>';
+ const today=Date.parse(localToday()),timing=M.paycheckTiming(calc,calc.periods,today,today+27*86400000).warnings[0];
+ const timingCard=timing?card(heading("Between paychecks",'<button type="button" data-cash-timing>See details</button>')+
+  '<div class="timing-summary">'+timingLine(timing)+'</div><p class="hint">'+timingScope+'</p>',"cash-timing"):"";
+ const totals=pref.hiddenCards.includes("categories")?"":categoryBreakdown(calc.fields,selected);
+ return '<h1>Home</h1>'+nav+'<div id="cash-home-slot"></div><div id="tally-spending-slot"></div>'+timingCard+
+  (totals?card('<details class="category-totals" data-keep-open="home-totals"><summary>Income and category totals</summary>'+totals+'</details>',"category-totals-card"):"");
+}
+// The whole-year cards in Reports. The Appearance preview passes a shorter range.
+function yearReport(calc,whichId="annual",demo=false){
+ const pref=display(),match=matchRange(whichId),mode=match?.[1]||"annual",isWeek=mode==="week";
  const ps=isWeek?calc.weeks:calc.periods;
  const index=match?Number(match[2]):0,span=mode==="pair"?2:1;
  const selected=match?ps.slice(index,index+span):ps,net=sum(selected,"net");
  const customTotals=categoryBreakdown(calc.fields,selected);
- const option=(id,label)=>'<option value="'+id+'"'+(which===id?' selected':'')+'>'+label+'</option>';
  const c=demo?"biweekly":budgetCadence(),unit=c==="monthly"?"month":c==="weekly"?"week":"pay period";
- const modes=[...(c==="biweekly"?[["week","Weekly"]]:[]),
-  ["single",c==="biweekly"?"Biweekly":M.cadenceNames[c]],["pair",c==="monthly"?"Two months":c==="weekly"?"Two weeks":"Two periods"],["annual","Annual"]];
  const oneLabel=c==="monthly"?"Month":c==="weekly"?"Week":"Pay period", pairLabel=c==="monthly"?"Two-month":c==="weekly"?"Two-week":"Four-week";
- const modeLabel=modes.find(([id])=>id===mode)?.[1]||modes[1][1];
- const switcher='<fieldset class="date-modes"><legend>Date ranges</legend><div class="date-mode-buttons">'+modes.map(([id,label])=>'<button type="button" data-range-mode="'+id+'" aria-pressed="'+String(mode===id)+'">'+label+'</button>').join("")+'</div></fieldset>';
- const pick=mode==="annual"?'<p class="hint">All '+ps.length+' '+unit+'s</p>':'<label>Choose dates<select id="range">'+(mode==="pair"?ps.filter(p=>p.i%2===0).map(p=>option("pair-"+p.i,range(p.a,ps[p.i+1]?.b??p.b))):ps.map(p=>option(mode+"-"+p.i,range(p.a,p.b)))).join("")+'</select></label>'+
-  (isWeek?'<details class="weekly-notes" data-keep-open="weekly-notes"><summary>How weekly totals work</summary><p class="hint">Weeks start on the same weekday as your first budget period. Bills, debt and dated expenses stay on their scheduled dates. Needs and discretionary totals are split evenly. Income follows each source’s pay dates; a biweekly income total is split across its scheduled paydays, or put in week one if there are no dates. Planned goal contributions go in the first week of their budget period.</p></details>':"");
- if(!demo&&!hasPlanEntries(state,calc.fields))return viewOnlyCloud?emptyPlan(switcher,pick):'<div id="cash-home-slot"></div><div id="tally-spending-slot"></div>';
  const goalTotal=sum(selected,"goals");
- const today=Date.parse(localToday()), timing=demo?null:M.paycheckTiming(calc,calc.periods,today,today+27*86400000).warnings[0];
- const timingCard=timing?card(heading("Between paychecks",'<button type="button" data-cash-timing>See details</button>')+
-  '<div class="timing-summary">'+timingLine(timing)+'</div><p class="hint">'+timingScope+'</p>',"cash-timing"):"";
  const costs=[["Scheduled expenses",sum(selected,"cost"),"#3a76a5"],["Needs",sum(selected,"needs"),"#16816e"],["Discretionary",sum(selected,"disc"),"#93672e"],...(goalTotal?[["Goal contributions",goalTotal,"#65467e"]]:[]),["Planned savings",Math.max(0,net),"#91adbf"]];
  const total=costs.reduce((v,x)=>v+x[1],0);let cut=0;
  const arcs=costs.map(x=>{const a=cut;cut+=total?100*x[1]/total:0;return x[2]+" "+a+"% "+cut+"%";});
@@ -989,28 +955,12 @@ function plan(calc,whichOverride=which,demo=false){
   categories:customTotals?card('<details class="category-totals"><summary>Income and category totals</summary>'+customTotals+'</details>',"category-totals-card"):"",
   expenses:'<div class="expense-summary">'+card(heading("Scheduled expenses")+(items.length?items.map(([n,v])=>line(esc(n),usd(v))).join("")+line("Total",usd(sum(selected,"cost"))):'<p class=hint>Add bills, loans, or one-time and temporary expenses.</p>'))+
    (calc.opening?card(heading("Before the first budget period")+line("Expenses due",usd(calc.opening))+'<p class=hint>These expenses are outside the budget’s budget period totals.</p>'):"")+"</div>",
-  schedule:card(heading(which==="annual"?"Full schedule":isWeek?"Week details":selected.length===1?oneLabel+" details":pairLabel+" schedule",exportExcel("excel-mobile"))+
+  schedule:card(heading(mode==="annual"?"Full schedule":isWeek?"Week details":selected.length===1?oneLabel+" details":pairLabel+" schedule")+
    (mode==="annual"?annualTable(demo?selected.slice(0,5):selected,calc.fields,unit):"")+
    '<div class="'+(mode==="annual"?"annual-mobile":"")+'">'+(demo?selected.slice(0,5):selected).map(p=>'<details><summary><span class="schedule-summary"><span>'+range(p.a,p.b)+'</span><span class="schedule-net '+classes(p.net)+'">'+usd(p.net)+'</span></span></summary>'+
    categoryBreakdown(calc.fields,[p])+periodItems(p)+"</details>").join("")+'</div>',"period-schedule")
  };
  const order=pref.cardOrder.filter(id=>!pref.hiddenCards.includes(id)&&pieces[id]), blocks=[];
- if(!demo){
-  const current=cashPane;
-  const label=mode==="annual"?"Annual · "+book.active:range(selected[0].a,selected.at(-1).b)+" · "+modeLabel;
-  const controls='<details class="cash-date-control" data-keep-open="cash-dates"><summary>'+esc(label)+'</summary><div class="cash-date-options">'+switcher+pick+'</div></details>';
-  const choose='<div class="cash-switcher" role="group" aria-label="Cash Flows view"'+(current==="summary"?' hidden':'')+'>'+Object.entries(cashPanes).map(([id,name])=>
-   '<button type="button" data-cash-pane="'+id+'" aria-pressed="'+String(current===id)+'" aria-controls="cash-pane-'+id+'">'+name+'</button>').join("")+"</div>";
-  const panel=(id,html)=>'<div id="cash-pane-'+id+'"'+(current===id?"":" hidden")+'>'+html+'</div>';
-  const breakdownKeys=["summary","chart","categories"], datedKeys=["expenses","schedule"];
-  const show=(ids)=>order.filter(id=>ids.includes(id)).map(id=>'<div class="plan-block" data-plan-card="'+id+'">'+pieces[id]+'</div>').join("");
-  const breakdown=show(breakdownKeys);
-  const dated=show(datedKeys);
-  return '<h1>Home</h1>'+controls+choose+
-   panel("summary",'<div id="cash-home-slot"></div><div id="tally-spending-slot"></div>'+timingCard)+
-   panel("dates",(mode!=="annual"&&!pref.hiddenCards.includes("schedule")?cashTimeline(calc,selected):"")+dated+(pref.hiddenCards.includes("schedule")?card(heading("Download the full year",exportExcel("excel-always"))):""))+
-   panel("breakdown",breakdown||card('<p class="hint">These cards are hidden. You can restore them in Settings → Appearance.</p>'));
- }
  const point=id=>'<div class="plan-block" data-plan-card="'+id+'">'+pieces[id]+'</div>';
  for(let i=0;i<order.length;i++){
   const id=order[i],next=order[i+1],group=[id,next];
@@ -1018,10 +968,8 @@ function plan(calc,whichOverride=which,demo=false){
    blocks.push('<div class="plan-pair">'+point(id)+point(next)+'</div>');i++;
   }else blocks.push(point(id));
  }
- return title("Home","See what comes in, what’s due, and what’s left.")+'<div class="workspace-grid plan-top"><div class="range-panel">'+switcher+pick+'</div>'+
- card('<p>'+ (which==="annual"?"Annual planned net":isWeek?"Weekly net":selected.length===1?oneLabel+" net":pairLabel+" net")+'</p><div class="amount '+classes(net)+'">'+usd(net)+'</div><p class=hint>Income less planned outflows'+ (goalTotal?", including goal contributions.":".")+'</p>'+exportExcel(pref.hiddenCards.includes("schedule")?"excel-always":"excel-desktop"),"hero")+"</div>"+(!demo?(!pref.hiddenCards.includes("summary")?'<div class="cash-headline-totals">'+
- metric("Income",usd(sum(selected,"income")))+metric("Planned outflows",usd(sum(selected,"cost")+sum(selected,"needs")+sum(selected,"disc")+goalTotal))+'</div>':"")+timingCard+cashUpcoming(calc):"")+blocks.join("");
-
+ const weekly=!demo&&c==="biweekly"?'<button type="button" class="excel-export" data-export-excel="week">Export weeks</button>':"";
+ return '<div class="plan-top">'+card('<p>'+(mode==="annual"?"Annual planned net":isWeek?"Weekly net":selected.length===1?oneLabel+" net":pairLabel+" net")+'</p><div class="amount '+classes(net)+'">'+usd(net)+'</div><p class=hint>Income less planned outflows'+(goalTotal?", including goal contributions.":".")+'</p><div class="report-export">'+exportExcel("excel-always")+weekly+'</div>',"hero")+'</div>'+blocks.join("");
 }
 function budgetCheckup(calc,hasEntries){
  const flags=M.budgetCheckup(state,calc),count=flags.length;
@@ -1082,7 +1030,8 @@ function analysis(calc){
  return title("Reports","See where your budget is tight and what’s coming due.")+
   '<div class="analysis-cards">'+card(heading("Cash-flow watch",watchButtons)+watch+
    '<p class="hint analysis-foot">Based on planned income and spending, not your bank balance or payments already made.</p>',"cash-watch")+timingCard+
-  card(heading("Upcoming bills",billButtons)+list,"upcoming-bills")+budgetCheckup(calc,hasEntries)+'</div>';
+  card(heading("Upcoming bills",billButtons)+list,"upcoming-bills")+budgetCheckup(calc,hasEntries)+'</div>'+
+  (hasEntries?'<h2 class="year-title">Whole year · '+esc(book.active)+'</h2>'+yearReport(calc):"");
 }
 function billForm(b={}){return form("bill",'<div class=grid>'+field("name","Bill name",b.name,'type=text required maxlength=80 class=full')+field("amount","Monthly amount",b.amount,'type=number required min=0 step=.01 inputmode=decimal')+field("day","Due day (1–31)",b.day,'type=number required min=1 max=31 step=1 inputmode=numeric')+'</div>'+actions(b.id?"Save bill":"Add bill"),b.id);}
 function billOverrideForm(period,calc){
@@ -1473,7 +1422,7 @@ function openAskTarget(target){
   for(const el of dirtyBudgetControls())el.form?.reset();
   return true;
  };
- const activate=()=>{tab=destination;render();rememberView();window.scrollTo(0,0);};
+ const activate=()=>{tab=destination;render();window.scrollTo(0,0);};
  if(["spending","review-bills","review-income"].includes(target.kind)){
   if(!leave())return kept;
   setupPane=({spending:"spending","review-bills":"bills","review-income":"income"})[target.kind];
@@ -1492,9 +1441,9 @@ function openAskTarget(target){
   const range=M.periodRanges(state).find(x=>date>=x.a&&date<=x.b);
   if(!range)return "That date isn’t in the selected budget year.";
   if(!leave())return kept;
-  which="single-"+range.i;rangeAnchor=range.i;weekOffset=0;cashPane="dates";
+  setRange("single",range.i);homeView="timeline";
   activate();
-  (root.querySelector(".cash-date-control summary")||$("#range"))?.focus({preventScroll:true});
+  root.querySelector(".cash-date-control summary")?.focus({preventScroll:true});
   return "";
  }
  const kind=target.kind,items=kind==="loan"?state.loans:state.goals;
@@ -1545,8 +1494,8 @@ function openQuickstart(){
    if(Y.yearOf(nextState)!==year||ix<0)return false;
    const next={...book,years:{...book.years,[year]:nextState}};
    storeBook(next);book=next;state=nextState;recordEdit("First pay period setup");
-   tab="plan";cashPane="summary";which="single-"+ix;rangeAnchor=ix;weekOffset=0;
-   closeQuickstart(true);render();rememberView();window.scrollTo(0,0);
+   tab="plan";homeView="list";setRange("single",ix);
+   closeQuickstart(true);render();window.scrollTo(0,0);
    note("First pay period saved. Check your plan below.");return true;
   }catch{note("Couldn’t save setup. Your existing budget is unchanged.");return false;}
  };
@@ -1561,47 +1510,49 @@ function maybeQuickIntro(){
   openTutorial:()=>window.TallyTutorial?.afterAccountSetup(()=>intro?.open())});
  intro.open();
 }
-function showCashPane(id){
- if(!Object.hasOwn(cashPanes,id))return;
- cashPane=id;
- for(const view of Object.keys(cashPanes)){
-  const active=view===id;
-  const pane=root.querySelector("#cash-pane-"+view),button=root.querySelector('.cash-switcher [data-cash-pane="'+view+'"]');
-  if(pane)pane.hidden=!active;
-  button?.setAttribute("aria-pressed",String(active));
+function startEntry(destination){
+ if(hasDraftInputs()&&!confirm("Leave this screen and discard unsaved edits?"))return;
+ if(destination==="expense")tab="expenses";
+ else{setupPane=destination==="bill"?"bills":"income";tab="overview";}
+ render();window.scrollTo(0,0);
+ if(destination==="expense"){root.querySelector('form[data-form="expense"][data-id=""] [name="name"]')?.focus();return;}
+ if(destination==="bill"){
+  const panel=root.querySelector('[data-keep-open="add-bill"]');
+  if(panel){panel.open=true;panel.querySelector('[name="name"]')?.focus();}
+  return;
  }
- const nav=root.querySelector(".cash-switcher");if(nav)nav.hidden=id==="summary";
- (id==="summary"?root.querySelector(".cash-date-control summary"):nav?.querySelector('[data-cash-pane="'+id+'"]'))?.focus({preventScroll:true});
- (id==="summary"?root.querySelector(".cash-date-control"):nav)?.scrollIntoView?.({block:"start"});rememberView();
+ // Fill in an empty income source first; once all have amounts, start a new one.
+ const f=M.budgetFields(state).find(x=>x.kind==="income"&&!x.hidden&&!budgetValue(state[x.id]));
+ const control=f&&root.querySelector('[data-form="base"] [name="'+f.id+'"]');
+ if(control)control.focus();
+ else{
+  openBudgetSettings("categories-pane");
+  menu.querySelector('[data-field-action="add"]')?.click();
+ }
 }
 function mountCashHome(c){
  const slot=$("#cash-home-slot");if(!slot||!window.TallyCashHome)return;
- const m=matchRange(which),rows=m?.[1]==="week"?c.weeks:c.periods,
- selected=m?rows.slice(+m[2],+m[2]+(m[1]==="pair"?2:1)):rows;
- const year=String(book.active),start=selected[0]?M.iso(selected[0].a):year+"-01-01",end=selected.at(-1)?M.iso(selected.at(-1).b):year+"-12-31";
- slot.replaceChildren(window.TallyCashHome.render({state,calc:c,start,end,year:Number(year),today:localToday(),el:window.TallyQuickUI.el,money:usd,
-  openQuickstart,openSample:openPractice,showCashPane,hideAmounts:display().hiddenCards.includes("summary"),
-  showUpcoming:()=>{upcomingDays=30;switchBudgetTab("analysis");const area=root.querySelector(".upcoming-bills");area?.setAttribute("tabindex","-1");area?.focus({preventScroll:true});area?.scrollIntoView?.({block:"start"});}}));
+ slot.replaceChildren(window.TallyCashHome.render({state,calc:c,rows:homeRange(c).selected,el:window.TallyQuickUI.el,money:usd,
+  date,cadence:budgetCadence(),today:localToday(),view:homeView,canEdit:!viewOnlyCloud,openQuickstart,openSample:openPractice,
+  logPurchase:spending?.enabled()?()=>spending.log():null,add:startEntry,hideAmounts:display().hiddenCards.includes("summary"),
+  setView:view=>{homeView=view;render();root.querySelector('[data-home-view="'+view+'"]')?.focus({preventScroll:true});}}));
 }
 function render(){
  const open=[...root.querySelectorAll("details:not([data-keep-open])")].map(x=>x.open);
  const expanded=new Set([...root.querySelectorAll("details[data-keep-open][open]")].map(x=>x.dataset.keepOpen));
  const keep = root.dataset.tab===tab;
  const c=M.calculate(state,localToday());
- const match=matchRange(which);
- if(rangeAnchor>=c.periods.length||match&&+match[2]>=rangeCount(match,c.periods.length)){which="annual";rangeAnchor=0;weekOffset=0;}
+ if(+matchRange(which)[2]>=rangeCount(matchRange(which),c.periods.length))showToday();
  root.innerHTML=sectionSwitch(tab)+({plan,analysis,overview,debt,expenses,goals}[tab])(c);
  if(tab==="plan"){
-  mountCashHome(c);
   if(spending){
-   const section=root.querySelector("#tally-spending-slot"),match=matchRange(which);
-   const spans=match?.[1]==="week"?c.weeks:c.periods;
-   const selected=match?spans.slice(+match[2],+match[2]+(match[1]==="pair"?2:1)):spans;
+   const section=root.querySelector("#tally-spending-slot"),selected=homeRange(c).selected;
    if(section&&selected.length)spending.renderCard(section,{fields:c.fields.filter(f=>f.kind==="needs"||f.kind==="disc"),selected,
     year:String(book.active),today:localToday(),start:M.iso(selected[0].a),end:M.iso(selected.at(-1).b),
     yearStart:M.iso(c.periods[0].a),yearEnd:M.iso(c.periods.at(-1).b)});
    else spending.available();
   }
+  mountCashHome(c);
  }else spending?.available();
  if(tab==="goals")for(const f of root.querySelectorAll("form[data-form]"))syncGoalInputs(f);
  applyViewOnlyControls();
@@ -1649,8 +1600,7 @@ function switchBudgetTab(id){
  }
  if(hasDraftInputs()&&!confirm("Leave this screen and discard unsaved edits?"))return;
  if(id==="overview"&&tab!=="overview")setupPane="home";
- if(id==="plan"&&tab!=="plan")cashPane="summary";
- tab=id;render();rememberView();window.scrollTo(0,0);
+ tab=id;render();window.scrollTo(0,0);
 }
 mainNav.addEventListener("click",e=>{const b=e.target.closest("button[data-tab]");if(b)switchBudgetTab(b.dataset.tab);});
 root.addEventListener("click",e=>{
@@ -1756,7 +1706,6 @@ root.addEventListener("click",e=>{
  }
 
  const b=e.target.closest("button");if(!b)return;
- if(b.dataset.cashPane&&Object.hasOwn(cashPanes,b.dataset.cashPane)){showCashPane(b.dataset.cashPane);return;}
  if(b.dataset.setupAction){
   const id=b.dataset.setupAction;
   if(id!=="home"&&!Object.hasOwn(setupPanes,id))return;
@@ -1766,41 +1715,26 @@ root.addEventListener("click",e=>{
   window.scrollTo(0,0);
   if(id==="home")root.querySelector('[data-setup-action="'+from+'"]')?.focus({preventScroll:true});
   else root.querySelector('[data-setup-screen="'+id+'"] h1')?.focus({preventScroll:true});
-  rememberView();return;
+  return;
  }
  if(b.hasAttribute("data-budget-frequency")){openFrequency();return;}
  if(b.hasAttribute("data-open-backups")){openBudgetSettings("backups-pane");return;}
- if(b.dataset.planStart){
-  const destination=b.dataset.planStart;
-  setupPane=destination==="bill"?"bills":"income";tab="overview";render();rememberView();window.scrollTo(0,0);
-  if(destination==="bill"){
-   const panel=root.querySelector('[data-keep-open="add-bill"]');
-   if(panel){panel.open=true;panel.querySelector('[name="name"]')?.focus();}
-  }else{
-   const f=M.budgetFields(state).find(x=>x.kind==="income"&&!x.hidden);
-   const control=f&&root.querySelector('[data-form="base"] [name="'+f.id+'"]');
-   if(control)control.focus();
-   else{
-    openBudgetSettings("categories-pane");
-    menu.querySelector('[data-field-action="add"]')?.click();
-   }
-  }
-  return;
- }
+ if(b.dataset.planStart){startEntry(b.dataset.planStart);return;}
  if(b.hasAttribute("data-cash-timing")){
   switchBudgetTab("analysis");
   const dest=$(".analysis-timing");dest?.setAttribute("tabindex","-1");dest?.focus({preventScroll:true});dest?.scrollIntoView?.({block:"start"});
   return;
  }
- if(b.hasAttribute("data-cash-bills")){
-  upcomingDays=30;switchBudgetTab("analysis");
-  const dest=$(".upcoming-bills");dest?.setAttribute("tabindex","-1");dest?.focus({preventScroll:true});dest?.scrollIntoView?.({block:"start"});
-  return;
+ if(b.dataset.periodStep){
+  const by=b.dataset.periodStep,{mode,i,span}=homeRange(M.calculate(state,localToday()));
+  setRange(mode,i+Number(by)*span);render();
+  const arrow=root.querySelector('[data-period-step="'+by+'"]');
+  (arrow?.disabled?root.querySelector(".cash-date-control summary"):arrow)?.focus({preventScroll:true});return;
  }
  if(b.dataset.paidBill){
   if(viewOnlyCloud)return;
   const key=b.dataset.paidBill,today=localToday();
-  const row=M.upcomingAnalysis(M.calculate(state,today),today,watchMode,upcomingDays).upcoming.find(x=>x.chargeKind==="Bill"&&x.key===key);
+  const row=M.calculate(state,today).scheduled.find(x=>x.chargeKind==="Bill"&&x.key===key);
   if(!row)return;
   const paidBills={...state.paidBills};
   if(row.settled)delete paidBills[key];else paidBills[key]=true;
@@ -1822,7 +1756,7 @@ root.addEventListener("click",e=>{
   const destinations={bill:"overview",loan:"debt",expense:"expenses"};
   if(!Object.hasOwn(destinations,kind))return;
   if(kind==="bill")setupPane="bills";
-  tab=destinations[kind];render();rememberView();
+  tab=destinations[kind];render();
   const f=[...root.querySelectorAll('form[data-form="'+kind+'"]')].find(x=>x.dataset.id===id);
   if(f){
    const d=f.closest("details");if(d)d.open=true;
@@ -1834,24 +1768,24 @@ root.addEventListener("click",e=>{
   const control=b.dataset.watchMode?"watch-mode":"upcoming-days",value=b.dataset.watchMode||b.dataset.upcomingDays;
   if(control==="watch-mode")watchMode=value==="week"?"week":"single";
   else upcomingDays=value==="30"?30:14;
-  render();rememberView();root.querySelector('[data-'+control+'="'+value+'"]')?.focus();return;
+  render();root.querySelector('[data-'+control+'="'+value+'"]')?.focus();return;
  }
  if(b.dataset.watchPlan){
   const match=matchRange(b.dataset.watchPlan);if(!match)return;
-  const i=+match[2],weekly=match[1]==="week";
-  which=b.dataset.watchPlan;rangeAnchor=weekly?Math.floor(i/2):i;weekOffset=weekly?i%2:0;
-  cashPane="dates";tab="plan";render();rememberView();window.scrollTo(0,0);
-  (root.querySelector(".cash-date-control summary")||$("#range"))?.focus();return;
+  setRange(match[1],+match[2]);
+  homeView="timeline";tab="plan";render();window.scrollTo(0,0);
+  root.querySelector(".cash-date-control summary")?.focus();return;
  }
  if(b.dataset.rangeMode){
   const mode=b.dataset.rangeMode;
-  which=mode==="annual"?"annual":mode+"-"+(mode==="week"?rangeAnchor*2+weekOffset:mode==="single"?rangeAnchor:rangeAnchor-rangeAnchor%2);
-  render();rememberView();document.querySelector('[data-range-mode="'+mode+'"]')?.focus();return;
+  // Only the arrows and the date list move the anchor, so switching views and back returns here.
+  which=mode+"-"+(mode==="week"?rangeAnchor*2+weekOffset:mode==="single"?rangeAnchor:rangeAnchor-rangeAnchor%2);
+  render();document.querySelector('[data-range-mode="'+mode+'"]')?.focus();return;
  }
  if(!viewOnlyCloud&&b.dataset.remove&&confirm("Remove this entry?")){const key=b.dataset.remove==="loan"?"loans":b.dataset.remove==="expense"?"expenses":b.dataset.remove==="goal"?"goals":"bills";state[key]=state[key].filter(x=>x.id!==b.dataset.id);if(key==="bills")for(const records of [state.billOverrides,state.paidBills])for(const k of Object.keys(records))if(k.startsWith(b.dataset.id+":"))delete records[k];save("Removed.", "Removed "+(key==="loans"?"loan":key==="expenses"?"expense":key==="goals"?"goal":"bill"));}
  if(b.hasAttribute("data-export-excel")){
   if(!cloudBackupsAllowed)return;
-  const weekly=weeklyView();
+  const weekly=b.dataset.exportExcel==="week";
   download(fileName()+"-"+book.active+(weekly||budgetCadence()==="weekly"?"-Weeks.csv":budgetCadence()==="monthly"?"-Months.csv":"-Pay-Periods.csv"),M.exportCsv(state,weekly,localToday()),"text/csv;charset=utf-8");
  }
  if(b.id==="export"&&!isScenario)exportYear();
@@ -1884,11 +1818,9 @@ root.addEventListener("change",async e=>{
   expense.querySelector("[data-expense-amount-label]").textContent=once?"Amount":"Amount each time";
  }
  if(e.target.id==="range"){
-  which=e.target.value;
-  const index=Number(which.split("-")[1]);
-  if(weeklyView()){rangeAnchor=Math.floor(index/2);weekOffset=index%2;}
-  else{rangeAnchor=index;weekOffset=0;}
-  render();rememberView();$("#range")?.focus();
+  const [mode,index]=e.target.value.split("-");
+  setRange(mode,Number(index));
+  render();$("#range")?.focus();
  }
  if(e.target.id==="import")await restore(e.target);
 });
@@ -1896,7 +1828,7 @@ spending=window.TallySpendingUI?.connect({scope:householdBudget?"household":"per
  money:usd,active:()=>!isScenario&&!sharedPersonal&&!viewOnlyCloud&&cloudBackupsAllowed,
  feedback,render});
 refreshMenu();
-chooseOpeningView();
+showToday();
 if(!isScenario&&!householdBudget)window.TallyAlerts?.connect(
  (lead,bills,loans)=>window.TallyAlertPlan.timestamps(book.years,M,lead,new Date(),bills,loans),
  ()=>window.TallyAlertPlan.bills(book.years),

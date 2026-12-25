@@ -57,7 +57,7 @@ function connect({scope,el,money,active,feedback,render}){
  function done(){
   if(dirty&&!confirm("Close without saving your spending changes?"))return;
   dirty=false;editing=false;dialog.close();
-  (opener?.isConnected?opener:document.querySelector("[data-spend-card] button"))?.focus?.({preventScroll:true});
+  (opener?.isConnected?opener:document.querySelector(opener?.matches?.(".home-add > summary")?".home-add > summary":"[data-spend-card] button"))?.focus?.({preventScroll:true});
  }
  $("spending-close").addEventListener("click",done);
  dialog.addEventListener("cancel",e=>{e.preventDefault();done();});
@@ -187,7 +187,7 @@ function connect({scope,el,money,active,feedback,render}){
   }
   chooser.addEventListener("change",review);sign.addEventListener("change",review);
  }
- return {available,renderCard,dirty:()=>dialog.open&&editing&&dirty};
+ return {available,renderCard,enabled:()=>available()&&record.enabled,log:()=>open("editor"),dirty:()=>dialog.open&&editing&&dirty};
 }
 window.TallySpendingUI={connect};
 })();

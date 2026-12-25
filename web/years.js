@@ -114,12 +114,5 @@ function guidedNext(source,year,choices,today){
   goals:goals.length-next.goals.length,
  }};
 }
-function openingPeriod(plan,preference,today){
- if(!["current","week"].includes(preference)||!M.validDate(today)||!M.validDate(plan.start))return null;
- const t=Date.parse(today),ranges=M.periodRanges(plan);
- const i=ranges.findIndex(p=>t>=p.a&&t<=p.b);
- if(i<0)return null;
- return preference==="week"&&M.budgetCadence(plan)==="biweekly"?i*2+Number(t>=ranges[i].a+7*DAY):i;
-}
-g.BudgetYears={mainTabs,visibleTabs,dashboardCards,themeKeys,openingPeriod,hex,mix,luma,themeColors,toHSV,fromHSV,settings,validYear,yearOf,startFits,clearYear,makeNext,guidedNext,rolloverGroups};
+g.BudgetYears={mainTabs,visibleTabs,dashboardCards,themeKeys,hex,mix,luma,themeColors,toHSV,fromHSV,settings,validYear,yearOf,startFits,clearYear,makeNext,guidedNext,rolloverGroups};
 })(globalThis);

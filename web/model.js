@@ -311,6 +311,48 @@ function calculate(s,today=localDate()){
  const goalProgress=goalLedger(s,periods,weeks,validDate(today)?today:localDate());
  return {periods,weeks,opening,billSources,fields,firstDay,loanCoverage,goalProgress,scheduled:all.filter(x=>x.t>=firstDay).sort((a,b)=>a.t-b.t||String(a.name).localeCompare(String(b.name)))};
 }
+// The dated story of some periods, with a running amount. Income with no pay date
+// comes first and planned spending and goals come last, so it ends at their net.
+function timeline(calc,rows){
+ const undated=[],dated=[],planned=[];
+ for(const f of calc.fields){
+  let loose=0,spend=0;
+  for(const p of rows){
+   const amount=p.values[f.id];
+   if(f.kind!=="income"){spend+=amount;continue;}
+   const days=p.paydays[f.id]||[];
+   if(!days.length||amount<=0){loose+=amount;continue;}
+   const share=Math.trunc(amount/days.length),spare=amount%days.length;
+   days.forEach((t,i)=>dated.push({t,name:f.name,kind:"income",cents:share+(i<spare?1:0)}));
+  }
+  if(loose)undated.push({t:null,name:f.name,kind:"income",cents:loose});
+  if(spend)planned.push({t:null,name:f.name,kind:"planned",cents:-spend});
+ }
+ for(const p of rows)for(const x of p.items)dated.push({t:x.t,name:x.name,kind:"charge",chargeKind:x.chargeKind,
+  cents:-x.paid,key:x.key||null,settled:!!x.settled,originalT:x.originalT});
+ const goals=new Map();
+ for(const p of rows)for(const g of p.goalItems)goals.set(g.name,(goals.get(g.name)||0)+g.paid);
+ for(const [name,paid] of goals)planned.push({t:null,name,kind:"goal",cents:-paid});
+ // On one day, money coming in is counted before money going out.
+ dated.sort((a,b)=>a.t-b.t||Number(b.kind==="income")-Number(a.kind==="income"));
+ let left=0;
+ const entries=undated.concat(dated,planned).map(x=>({...x,running:left+=x.cents}));
+ return {entries,left};
+}
+// The figures above the list: money in, going out, what is left and bills still to pay.
+function rangeTotals(rows){
+ const total=f=>rows.reduce((sum,p)=>sum+f(p),0);
+ const income=total(p=>p.income),left=total(p=>p.net);
+ const unpaid=total(p=>p.items.reduce((sum,x)=>sum+(x.settled?0:x.paid),0));
+ return {income,outflows:income-left,left,unpaid};
+}
+// The next dated payday and unpaid bill from today, anywhere in the budget year.
+function comingUp(calc,today){
+ const from=dt(today),pay=timeline(calc,calc.periods).entries.filter(e=>e.kind==="income"&&e.t!==null&&e.t>=from&&e.cents>0);
+ const payday=pay.length?{t:pay[0].t,cents:pay.filter(e=>e.t===pay[0].t).reduce((sum,e)=>sum+e.cents,0)}:null;
+ const bill=calc.scheduled.find(x=>x.chargeKind==="Bill"&&!x.settled&&x.paid>0&&x.t>=from)||null;
+ return {payday,bill};
+}
 function budgetCheckup(plan,calc=calculate(plan)){
  const start=calc.periods[0].a,end=calc.periods.at(-1).b;
  const out=[];
@@ -399,5 +441,5 @@ function exportCsv(s,weekly=false,today=localDate()){
  const csv=value=>{const text=String(value);return /[",\r\n]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;};
  return "\uFEFF"+[header,...rows,totals].map(r=>r.map(csv).join(",")).join("\r\n")+"\r\n";
 }
-g.BudgetModel={removedStockFields,payKinds,paySchedule,paydayDates,budgetFields,fieldName,groups,blank,calculate,periodCount,periodRanges,cadenceNames,budgetCadence,cadenceUnit,changeCadence,cadenceAmounts,periodsPerYear,schedule,frequency,expenseFrequency,expenseOccurrences,expensePayoff,cleanGoal,validDate,cents,iso,budgetCheckup,upcomingAnalysis,paycheckTiming,exportCsv};
+g.BudgetModel={timeline,rangeTotals,comingUp,removedStockFields,payKinds,paySchedule,paydayDates,budgetFields,fieldName,groups,blank,calculate,periodCount,periodRanges,cadenceNames,budgetCadence,cadenceUnit,changeCadence,cadenceAmounts,periodsPerYear,schedule,frequency,expenseFrequency,expenseOccurrences,expensePayoff,cleanGoal,validDate,cents,iso,budgetCheckup,upcomingAnalysis,paycheckTiming,exportCsv};
 })(globalThis);
